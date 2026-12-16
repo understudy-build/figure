@@ -4,7 +4,8 @@ import { Calibration as Dial } from "./animation/Calibration"
 import { Construction as Rosette } from "./animation/Construction"
 import { Exploded } from "./animation/Exploded"
 import { Inspection as Lens } from "./animation/Inspection"
-import { film } from "./animation/player"
+import { Orbit as Instrument } from "./animation/orbit/Orbit"
+import { film, scene } from "./animation/player"
 import { Projection as Knot } from "./animation/Projection"
 import { Sequence as Harmonics } from "./animation/Sequence"
 import { Signal } from "./animation/Signal"
@@ -105,3 +106,5 @@ export const Sequence = film({
     "Add odd harmonics to a sine wave. Each new circle rotates faster at a smaller radius, bringing the sum closer to the dashed square wave.",
   Scene: Harmonics,
 })
+
+export const Orbit = scene(Instrument)

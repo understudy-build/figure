@@ -165,9 +165,11 @@ pnpm storybook
 
 Open [the React signal delay](http://127.0.0.1:6007/?path=/story/frameworks--react) and drag the slider to move the second waveform. In [the rotary encoder](http://127.0.0.1:6007/?path=/story/examples--rotary-encoder), turn the pointer past 62°. Expand **SVG source** to inspect the result. In **Frameworks**, compare the same signal delay in four apps. The toolbar switches between Paper and Ink.
 
-In **Animation**, scrub through [the optical assembly](http://127.0.0.1:6007/?path=/story/animation--exploded-view) or follow the violet band around [the trefoil](http://127.0.0.1:6007/?path=/story/animation--projection). Select a chapter to pause at that step. With reduced motion enabled, each story starts on its final frame.
+In **Animation**, scrub through [the optical assembly](http://127.0.0.1:6007/?path=/story/animation--exploded-view) or follow the violet band around [the trefoil](http://127.0.0.1:6007/?path=/story/animation--projection). Select a chapter to pause at that step. With reduced motion enabled, these stories start on their final frame.
 
-The [Storybook player](stories/animation/player.tsx) uses Motion to animate one number from 0 to 1. Each [scene](stories/animation) computes its geometry from that value. Motion is a development dependency. Apps can supply progress from a slider, a scroll position or their own animation library.
+Drag the [orientation cube](http://127.0.0.1:6007/?path=/story/animation--orbit) to rotate it. Select **Move** or hold Shift to slide it across the canvas. Choose **X**, **Y** or **Z** to constrain either action to a local axis. **Spin** turns the cube around the selected axis, or Y in free mode.
+
+The [Storybook player](stories/animation/player.tsx) uses Motion to animate one number from 0 to 1. Each [timed scene](stories/animation) computes its geometry from that value. Motion is a development dependency. Apps can supply progress from a slider, a scroll position or their own animation library.
 
 - `pnpm check` checks formatting, lint, types, unit and server rendering tests, the ESM build, bundle size and the packed package in an isolated project.
 - `pnpm build-storybook` writes the gallery to `storybook-static/`.

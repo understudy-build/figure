@@ -145,6 +145,10 @@ function Player({ title, number, caption, seconds, chapters, Scene }: Film) {
 }
 
 export function film(options: Film): StoryObj {
+  return scene(() => <Player {...options} />)
+}
+
+export function scene(View: ComponentType): StoryObj {
   return {
     render: () => {
       const [globals] = story.useGlobals()
@@ -152,9 +156,9 @@ export function film(options: Film): StoryObj {
       main.dataset["material"] = globals["material"]
       story.useEffect(() => {
         const root = createRoot(main)
-        root.render(<Player {...options} />)
+        root.render(<View />)
         return () => root.unmount()
-      }, [main])
+      }, [main, View])
       return main
     },
   }

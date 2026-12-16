@@ -103,3 +103,79 @@
     min-width: 8ch;
   }
 }
+.orbit .stage {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  position: relative;
+}
+.orbit .stage:active {
+  cursor: grabbing;
+}
+.orbit .stage[data-tool="Move"] {
+  cursor: move;
+}
+.orbit .stage:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.orbit .coordinates {
+  position: absolute;
+  bottom: 6%;
+  background: var(--fig-paper);
+  padding: 1px 3px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: clamp(10px, 1.45cqw, 13px);
+  pointer-events: none;
+}
+.orbit-bar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--rule);
+}
+.orbit-bar div {
+  display: flex;
+  gap: 2px;
+}
+.orbit-bar div:last-child {
+  margin-left: auto;
+}
+.orbit-bar button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 1px solid transparent;
+  padding: 0 12px;
+  min-height: 36px;
+  min-width: 38px;
+}
+.orbit-bar button:hover {
+  border-color: var(--fine);
+}
+.orbit-bar [aria-pressed="true"] {
+  background: var(--pen);
+  color: var(--fig-paper);
+}
+.orbit-bar [aria-label="Local axis"] [aria-pressed="true"] {
+  background: var(--accent);
+}
+@container (max-width:570px) {
+  .orbit-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px;
+  }
+  .orbit-bar div[aria-label="Local axis"] {
+    order: 1;
+    width: 100%;
+  }
+  .orbit-bar button {
+    min-height: 40px;
+    padding: 0 10px;
+    flex: 1;
+  }
+}
