@@ -1,6 +1,6 @@
 {
   "name": "@understudy-build/figure",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Composable technical illustrations in SVG, for any framework or none.",
   "keywords": [
     "drawing",
