@@ -1,0 +1,23 @@
+import * as fig from "@understudy-build/figure"
+import { blueprint } from "@understudy-build/figure/themes"
+
+const center = [40, 35] as const
+const dial = fig.drawing({ viewBox: [0, 0, 80, 70], label: "Angle" }, [
+  fig.scale({ kind: "radial", center, radius: 14, steps: 24 }),
+  fig.point(center),
+  fig.element("circle", { attrs: { cx: 40, cy: 35, r: 30 } }),
+])
+const output: string = fig.toSvg(dial)
+if (!output.includes('aria-label="Angle"')) throw new Error("Missing accessible name")
+
+// @ts-expect-error a radial scale requires a center and radius
+fig.scale({ kind: "radial", steps: 20, from: [0, 0], length: 60 })
+// @ts-expect-error a raw SVG string cannot be inserted as a mark
+fig.group([output])
+// @ts-expect-error a measurement needs a label
+fig.dimension(center, { to: [80, 30] })
+
+const theme = { ...blueprint, weight: 1.5 } satisfies fig.Theme
+fig.toSvg(dial, { theme })
+// @ts-expect-error font size is numeric, in pixels
+fig.toSvg(dial, { theme: { fontSize: "13px" } })

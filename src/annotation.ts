@@ -1,0 +1,104 @@
+import { coordinates, positive, type Point } from "./geometry.ts"
+import { arrow, guide, path, point, text } from "./marks.ts"
+import { element, group, type Attributes, type Mark } from "./svg.ts"
+
+/** Offset is signed along the local normal. Labels stay upright on reversed spans. */
+export function dimension(
+  from: Point,
+  {
+    to,
+    label,
+    offset = 24,
+    attrs,
+  }: { to: Point; label: string; offset?: number; attrs?: Attributes },
+): Mark {
+  const dx = to[0] - from[0],
+    dy = to[1] - from[1]
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI
+  const length = Math.hypot(dx, dy)
+  positive(length, "dimension length")
+  const mid: Point = [length / 2, offset]
+  const overhang = offset + Math.sign(offset) * 5
+  return group(
+    [
+      guide([0, 0], { to: [0, overhang] }),
+      guide([length, 0], { to: [length, overhang] }),
+      arrow(mid, [0, offset]),
+      arrow(mid, [length, offset]),
+      text(label, {
+        at: mid,
+        attrs: {
+          "paint-order": "stroke",
+          stroke: "var(--fig-paper, white)",
+          "stroke-width": "var(--fig-halo, 5)",
+          ...(Math.abs(angle) > 90 ? { transform: "rotate(180 " + coordinates(mid) + ")" } : {}),
+        },
+      }),
+    ],
+    { ...attrs, transform: "translate(" + coordinates(from) + ") rotate(" + angle + ")" },
+  )
+}
+
+/** The elbow depends only on the two anchors, never on a font-width estimate. */
+export function leader(
+  at: Point,
+  { to, label, attrs }: { to: Point; label: string; attrs?: Attributes },
+): Mark {
+  const side = to[0] >= at[0] ? 1 : -1
+  const elbow = to[0] - side * Math.min(18, Math.abs(to[0] - at[0]) / 2)
+  return group(
+    [
+      path("M" + coordinates(at) + "L" + coordinates([elbow, to[1]]) + "H" + to[0]),
+      point(at, { radius: 2 }),
+      text(label, {
+        at: [to[0] + side * 6, to[1]],
+        attrs: { "text-anchor": side === 1 ? "start" : "end" },
+      }),
+    ],
+    attrs,
+  )
+}
+
+export function detail(
+  {
+    id,
+    at,
+    center,
+    radius,
+    zoom,
+    attrs,
+  }: {
+    id: string
+    at: Point
+    center: Point
+    radius: number
+    zoom: number
+    attrs?: Attributes
+  },
+  children: readonly Mark[],
+): Mark {
+  if (!/^[a-zA-Z_][\w-]*$/.test(id)) throw new TypeError("Expected a simple SVG id")
+  positive(radius, "radius")
+  positive(zoom, "zoom")
+  const outline = element("circle", { attrs: { r: radius } })
+  const transform = "translate(" + coordinates(center) + ")"
+  const source = "scale(" + zoom + ") translate(" + coordinates([-at[0], -at[1]]) + ")"
+  return group(
+    [
+      element("defs", { children: [element("clipPath", { attrs: { id }, children: [outline] })] }),
+      guide(at, { to: center }),
+      element("circle", {
+        attrs: { cx: at[0], cy: at[1], r: radius / zoom, "stroke-dasharray": "3 4" },
+      }),
+      group(
+        [
+          point([0, 0], { radius, open: true, attrs: { stroke: "none" } }),
+          group([group(children, { transform: source })], { "clip-path": "url(#" + id + ")" }),
+          outline,
+        ],
+        { transform },
+      ),
+    ],
+    attrs,
+  )
+}

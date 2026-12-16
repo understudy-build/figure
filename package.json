@@ -1,0 +1,133 @@
+{
+  "name": "@understudy-build/figure",
+  "version": "0.0.0",
+  "description": "Composable technical illustrations in SVG, for any framework or none.",
+  "keywords": [
+    "drawing",
+    "geometry",
+    "illustration",
+    "react",
+    "solid",
+    "svelte",
+    "svg",
+    "technical-drawing",
+    "typescript",
+    "vue"
+  ],
+  "homepage": "https://github.com/understudy-build/figure#readme",
+  "bugs": "https://github.com/understudy-build/figure/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/understudy-build/figure.git"
+  },
+  "files": [
+    "dist",
+    "LICENSE.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./dom": {
+      "types": "./dist/dom.d.ts",
+      "default": "./dist/dom.js"
+    },
+    "./react": {
+      "types": "./dist/adapters/react.d.ts",
+      "default": "./dist/adapters/react.js"
+    },
+    "./solid": {
+      "types": "./dist/adapters/solid.d.ts",
+      "default": "./dist/adapters/solid.js"
+    },
+    "./svelte": {
+      "types": "./dist/adapters/svelte.d.ts",
+      "svelte": "./dist/adapters/svelte.js",
+      "default": "./dist/adapters/svelte.js"
+    },
+    "./vue": {
+      "types": "./dist/adapters/vue.d.ts",
+      "default": "./dist/adapters/vue.js"
+    },
+    "./themes": {
+      "types": "./dist/themes.d.ts",
+      "default": "./dist/themes.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "size": "node scripts/size.mjs",
+    "typecheck": "tsrs --noEmit",
+    "test": "vitest run tests",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "storybook": "storybook dev -p 6007 --host 127.0.0.1",
+    "build-storybook": "storybook build -o storybook-static",
+    "test-storybook": "playwright test -c .storybook/playwright.config.ts",
+    "test:consumer": "node scripts/consumer.mjs",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm size && pnpm test:consumer"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "2.0.1",
+    "@changesets/cli": "3.2.0",
+    "@playwright/test": "1.66.0",
+    "@solidjs/vite-plugin": "3.0.1",
+    "@solidjs/web": "2.0.5",
+    "@storybook/html-vite": "11.0.6",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-vue": "6.1.1",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "rolldown": "1.5.1",
+    "solid-js": "2.0.5",
+    "storybook": "11.0.6",
+    "svelte": "5.61.1",
+    "tsdown": "0.23.10",
+    "tsrs": "7.1.0-rc.5",
+    "vite": "8.4.4",
+    "vitest": "5.1.2",
+    "vue": "3.5.47"
+  },
+  "peerDependencies": {
+    "@solidjs/web": ">=2",
+    "react": ">=18",
+    "solid-js": ">=2",
+    "svelte": ">=5.7",
+    "vue": ">=3.3"
+  },
+  "peerDependenciesMeta": {
+    "@solidjs/web": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "packageManager": "pnpm@12.29.0"
+}

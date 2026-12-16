@@ -1,0 +1,21 @@
+# Supply chain: pnpm installs only versions published at least a day ago, and
+# fails on any dependency build script not reviewed below.
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  # The name previously belonged to another account. npm SLSA provenance verified
+  # for oxc-project/tsrs, .github/workflows/release.yml on main.
+  - tsrs@7.1.0-rc.5
+blockExoticSubdeps: true
+strictDepBuilds: true
+allowBuilds:
+  # Its postinstall only checks the platform binary, which pnpm installs as an
+  # optional dependency anyway.
+  esbuild: false
+# The initial toolchain landed within the age window. Checked npm provenance
+# for both releases and their platform binaries against the upstream workflows.
+minimumReleaseAgeExclude:
+  - rolldown@1.5.1
+  - "@rolldown/binding-*@1.5.1"
+  - tsrs@7.1.0-rc.5
+  - "@tsrs/*@7.1.0-rc.5"

@@ -1,0 +1,41 @@
+<script setup lang="ts">
+import { blueprint } from "@understudy-build/figure/themes"
+import * as Fig from "@understudy-build/figure/vue"
+import { computed, ref } from "vue"
+
+import { pulse, ticks } from "./delay"
+
+const ms = ref(48)
+const blue = ref(false)
+const x = computed(() => 172 + 4 * ms.value)
+</script>
+
+<template>
+  <Fig.ThemeProvider :theme="blue ? blueprint : { accent: 'var(--accent, #6948bc)' }">
+    <Fig.Figure
+      :viewBox="[0, 0, 720, 336]"
+      :label="`Signal delayed by ${ms} ms`"
+      :theme="{ guide: 0.22 }"
+    >
+      <g v-for="t in ticks" :key="t">
+        <Fig.Guide :from="[52 + t * 4, 106]" :to="[52 + t * 4, 266]" />
+        <Fig.Text :at="[52 + t * 4, 302]" tone="muted">{{ t }}</Fig.Text>
+      </g>
+      <Fig.Scale kind="linear" :from="[52, 266]" :length="640" :steps="80" :major="10" />
+      <Fig.Arrow :from="[52, 266]" :to="[705, 266]" />
+      <Fig.Path :d="pulse(172)" :attrs="{ 'stroke-dasharray': '4 5' }" />
+      <Fig.Leader :at="[172, 106]" :to="[96, 62]" label="Input" />
+      <Fig.Path :d="pulse(x)" tone="accent" :stroke-width="2" />
+      <Fig.Point :at="[x, 106]" tone="accent" />
+      <Fig.Dimension :from="[172, 106]" :to="[x, 106]" :label="`${ms} ms`" :offset="-55" />
+      <Fig.Detail id="peak" :at="[x, 106]" :center="[636, 73]" :radius="52" :zoom="3">
+        <Fig.Path :d="pulse(x)" tone="accent" :stroke-width="2" />
+        <Fig.Point :at="[x, 106]" tone="accent" />
+      </Fig.Detail>
+    </Fig.Figure>
+    <div class="adjust">
+      <label>Delay<input v-model.number="ms" type="range" min="16" max="96" /></label>
+      <label><input v-model="blue" type="checkbox" />Blueprint</label>
+    </div>
+  </Fig.ThemeProvider>
+</template>
