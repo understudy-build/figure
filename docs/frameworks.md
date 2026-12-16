@@ -1,19 +1,21 @@
-# Draw a signal delay
+# Framework adapters and core rendering
 
-[Install Figure](../README.md#draw-a-measurement) in your app and import the adapter for your framework. Each example below draws the same ruler. Move the slider to change the delay. The point and measurement share an endpoint, so they move together.
+Figure exposes the same component API for React, Solid, Svelte, and Vue, alongside a dependency-free core for SVG strings and vanilla DOM nodes.
 
-| Adapter           | Required peers                           |
-| ----------------- | ---------------------------------------- |
-| [React](#react)   | `react` 18 or newer                      |
-| [Solid](#solid)   | `solid-js` and `@solidjs/web` 2 or newer |
-| [Svelte](#svelte) | `svelte` 5.7 or newer                    |
-| [Vue](#vue)       | `vue` 3.3 or newer                       |
+| Entry point                       | Required peers                   | Target                                                |
+| --------------------------------- | -------------------------------- | ----------------------------------------------------- |
+| `@understudy-build/figure/react`  | `react` 18+                      | [React](#react)                                       |
+| `@understudy-build/figure/solid`  | `solid-js` 2+, `@solidjs/web` 2+ | [Solid](#solid)                                       |
+| `@understudy-build/figure/svelte` | `svelte` 5.7+                    | [Svelte](#svelte)                                     |
+| `@understudy-build/figure/vue`    | `vue` 3.3+                       | [Vue](#vue)                                           |
+| `@understudy-build/figure/dom`    | None                             | [Vanilla DOM](#vanilla-dom)                           |
+| `@understudy-build/figure`        | None                             | [Server and core SVG](#share-a-drawing-with-a-server) |
 
-`Fig.ThemeProvider` sets the [theme](themes.md) for every `Fig.Figure` in its subtree. You can move the provider to your app layout. For one drawing, pass the same `theme` directly to `Fig.Figure`.
+All framework peers are optional. Each adapter provides `Fig.ThemeProvider` to set a [theme](themes.md) for every `Fig.Figure` in its subtree; pass `theme` directly to `Fig.Figure` to style a single drawing.
 
 ## React
 
-Compute the endpoint during render. The point type and the component share the name `Fig.Point`.
+The tuple type and the component share the name `Fig.Point`.
 
 ```tsx
 import * as Fig from "@understudy-build/figure/react"
@@ -49,11 +51,11 @@ export function Signal() {
 }
 ```
 
-[React waveform and close-up](../examples/React.tsx)
+[Full React waveform and close-up](../examples/React.tsx)
 
 ## Solid
 
-Use the Solid JSX compiler. Call `end()` inside JSX so Solid tracks the signal when the slider moves.
+Compile with the Solid JSX transform and read `end()` inside JSX so Solid tracks signal updates.
 
 ```tsx
 /** @jsxImportSource @solidjs/web */
@@ -90,11 +92,11 @@ export function Signal() {
 }
 ```
 
-[Solid waveform and close-up](../examples/Signal.solid.tsx)
+[Full Solid waveform and close-up](../examples/Signal.solid.tsx)
 
 ## Svelte
 
-Use `$derived` to recompute the endpoint. The adapter ships Svelte components for your app’s compiler. You can reuse a snippet inside `Fig.Detail` to magnify part of a drawing.
+The `svelte` export condition ships `.svelte` components compiled by your app. Reuse a snippet inside `Fig.Detail` to magnify part of a drawing.
 
 ```svelte
 <script lang="ts">
@@ -116,11 +118,11 @@ Use `$derived` to recompute the endpoint. The adapter ships Svelte components fo
 <label>Delay <input type="range" min="16" max="96" bind:value={ms} /></label>
 ```
 
-[Svelte waveform and close-up](../examples/Signal.svelte)
+[Full Svelte waveform and close-up](../examples/Signal.svelte)
 
 ## Vue
 
-Use `v-model.number` to keep the delay numeric. Bind arrays and numbers with `:` so the template passes their values as props.
+Bind array and numeric props with `:` and use `v-model.number` so inputs stay numeric. Boolean flags such as `open` and `dashed` also accept bare attributes (for example, `<Fig.Point :at="start" open />`).
 
 ```vue
 <script setup lang="ts">
@@ -145,11 +147,29 @@ const end = computed<Fig.Point>(() => [32 + ms.value * 5, 90])
 </template>
 ```
 
-[Vue waveform and close-up](../examples/Signal.vue)
+[Full Vue waveform and close-up](../examples/Signal.vue)
+
+## Vanilla DOM
+
+Build a `Mark` with `@understudy-build/figure` and create an `SVGElement` with `toElement`. Pass a second `Document` argument when mounting inside an iframe or another realm.
+
+```ts
+import * as fig from "@understudy-build/figure"
+import { toElement } from "@understudy-build/figure/dom"
+import { paper } from "@understudy-build/figure/themes"
+
+const ruler = fig.drawing({ viewBox: [0, 0, 544, 120], label: "Delay of 48 ms", theme: paper }, [
+  fig.scale({ kind: "linear", from: [32, 90], length: 480, steps: 96, major: 8 }),
+  fig.point([272, 90], { attrs: { tone: "accent" } }),
+  fig.dimension([32, 90], { to: [272, 90], offset: -50, label: "48 ms" }),
+])
+
+document.querySelector("#diagram")?.replaceChildren(toElement(ruler))
+```
 
 ## Share a drawing with a server
 
-If the same drawing needs to appear in an app and a downloaded file, build it once with the core. Pass the complete mark to the adapter’s `drawing` prop. It already contains its label, viewport and children.
+When the same illustration must render both in an app and in a downloaded SVG file, build it once with the core and pass the `Mark` to `<Fig.Figure drawing={drawing} />`.
 
 ```tsx
 import * as fig from "@understudy-build/figure"
@@ -169,4 +189,4 @@ export function Preview() {
 export const svg = fig.toSvg(drawing, { theme: blueprint })
 ```
 
-A provider supplies defaults to the preview. [Pass a theme to the export](themes.md#export-an-svg) to include those values in the file.
+`drawing` already carries its `viewBox`, `label`, `attrs`, and children; passing any of those props alongside `drawing` throws a `TypeError`. A `ThemeProvider` supplies defaults to the preview; [pass a theme to `toSvg`](themes.md#export-an-svg) so exported files embed those values.

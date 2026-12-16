@@ -7,19 +7,15 @@
   Figure
 </h1>
 
-Figure draws technical illustrations in SVG. In React, a single state value can move a point, resize a measurement and update its label.
+Figure draws technical illustrations in SVG from coordinates and state, keeping scales, arrows, callouts, and measurements aligned as values change.
 
 ## Draw a measurement
-
-These examples use React 18 or newer.
 
 ```sh
 pnpm add @understudy-build/figure
 ```
 
-Before the first release, run `pnpm install && pnpm build && pnpm pack` in this repository. In your app, use `pnpm add` with the printed tarball path.
-
-Paste this into `App.tsx` and drag the slider. The first sample stays put while the second moves along the ruler. Figure keeps the arrows and label aligned with both samples.
+`@understudy-build/figure/react` requires React 18 or newer as a peer dependency.
 
 ![A ruler with two samples marked 48 milliseconds apart](docs/images/delay.svg)
 
@@ -55,13 +51,9 @@ export default function App() {
 }
 ```
 
-Each millisecond spans five drawing units. The label uses the original time so changing the scale leaves the measurement intact. For a left-to-right span, a negative offset puts the arrows above the points.
-
-[See the React example with two waveforms](examples/React.tsx) · [Try it in Storybook](#run-the-examples)
+For a left-to-right span, a negative `offset` places the dimension above the line and a positive `offset` places it below (default `24`). Labels stay upright if `from` and `to` are reversed. [Full waveform example](examples/React.tsx).
 
 ## Magnify a detail
-
-Pass `<Dial degrees={0} />` an angle from a sensor, a slider or a parent component. The lens stays fixed on the right edge. As the pointer passes through zero, its tip moves through the close-up too.
 
 ![A graduated dial and a fourfold close-up of the pointer at zero degrees](docs/images/dial.svg)
 
@@ -94,11 +86,9 @@ export function Dial({ degrees }: { degrees: number }) {
 }
 ```
 
-The same JSX describes the original and the close-up. Each lens needs a unique SVG clip ID across the page. React’s `useId` keeps the ID stable, and the prefix and replacement keep it valid for Figure.
+`Fig.Detail` clips and scales its children inside a circular inset, so the same JSX renders both the source and the close-up. Every lens needs a page-unique SVG `id` matching `/^[a-zA-Z_][\w-]*$/`; prefixing and stripping colons from `useId()` keeps the ID valid and stable.
 
-## Theme a group of drawings
-
-Save the dial above as `Dial.tsx`. A provider can wrap a whole article without adding a DOM element. The two dials below share a background, typeface and line weight. The second provider changes only the accent.
+## Theme drawings
 
 ```tsx
 import * as Fig from "@understudy-build/figure/react"
@@ -118,63 +108,58 @@ export function Bearings() {
 }
 ```
 
-For a single drawing, pass `theme` to `Fig.Figure`. Use `tone="accent"` for the active geometry and `tone="muted"` for secondary labels. A direct `stroke` or `fill` takes precedence over the tone.
+`Fig.ThemeProvider` adds no wrapper DOM element, and nested providers merge with their parent. Pass `theme` directly to `Fig.Figure` to override a single drawing, or set `--fig-*` CSS custom properties on an ancestor.
 
-[Customize the six themes](docs/themes.md) · [Compare palettes in Storybook](http://127.0.0.1:6007/?path=/story/themes--comparison-sheet)
+Inside a figure, `tone` (`"ink"`, `"muted"`, or `"accent"`) selects a palette color via `currentColor`; an explicit `stroke` or `fill` takes precedence. See [themes and SVG export](docs/themes.md) for the six built-in presets, CSS tokens, and precedence rules.
 
-## Other rendering targets
+## Primitives and geometry
 
-[Solid](docs/frameworks.md#solid), [Svelte](docs/frameworks.md#svelte) and [Vue](docs/frameworks.md#vue) expose the same components. Each framework is an optional peer. The [framework guide](docs/frameworks.md) shows the same interaction in all four.
+| To draw                                  | Use                                                         |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| A point, construction line, or direction | `Fig.Point`, `Fig.Guide`, `Fig.Arrow`                       |
+| A measurement, callout, or label         | `Fig.Dimension`, `Fig.Leader`, `Fig.Text`                   |
+| A linear ruler or radial dial            | `Fig.Scale`                                                 |
+| A circular magnified inset               | `Fig.Detail`                                                |
+| A custom shape or transform              | `Fig.Path`, native `<circle>`, `<g>`, or other SVG elements |
 
-For a drawing shared with a server, build a mark with the dependency-free core and pass it to `<Fig.Figure drawing={drawing} />`. Choose either a complete drawing or a `viewBox`, `label` and children. [Export a standalone SVG](docs/themes.md#export-an-svg) with `fig.toSvg`, or use `toElement` from `@understudy-build/figure/dom` in a browser.
+- `Fig.Scale` draws `steps + 1` ticks for `kind="linear"` (including both endpoints) and `steps` ticks for `kind="radial"` (closing at tick 0). Defaults: `major` `5`, `majorLength` `14`, `minorLength` `5`.
+- `Fig.polar(center, { angle, radius, aspect })` measures `angle` clockwise in radians from the positive x-axis (`Fig.turn / 4` is a quarter turn); `aspect` scales the vertical radius (default `1`).
+- `Fig.projection({ origin, x, y, z })` returns a 3D-to-2D parallel projection defaulting to an isometric view at `[0, 0]`. See [projection stories](stories/Primitives.stories.ts) and [examples](stories/Examples.stories.ts).
 
-## Choose a primitive
+## Styling, validation, and safety
 
-| To draw                                 | Use                                                         |
-| --------------------------------------- | ----------------------------------------------------------- |
-| A point, construction line or direction | `Fig.Point`, `Fig.Guide`, `Fig.Arrow`                       |
-| A measurement or callout                | `Fig.Dimension`, `Fig.Leader`, `Fig.Text`                   |
-| A ruler or graduated dial               | `Fig.Scale`                                                 |
-| A close-up of existing components       | `Fig.Detail`                                                |
-| A custom shape or transform             | `Fig.Path`, native `<circle>`, `<g>` and other SVG elements |
+Pass `tone`, `stroke`, `strokeWidth`, `fill`, and `opacity` directly on primitives. For other SVG attributes, pass their SVG names in `attrs`, such as `attrs={{ "stroke-dasharray": "4 5" }}`.
 
-A linear scale with 60 intervals has 61 ticks. A radial scale closes at its first tick and draws 60. By default every fifth tick is long, starting at zero. Long ticks measure 14 units and short ticks measure 5.
+Figure validates inputs at render time:
 
-Use `Fig.polar(center, { angle, radius })` to position marks around a dial. Angles start on the positive x-axis and increase clockwise in radians. A quarter turn is `Fig.turn / 4`. Set `aspect` to scale the vertical radius. For 3D models, `Fig.projection()` returns an isometric projection. Override the origin and axis vectors for a different view.
+- `RangeError`: non-finite coordinates or numbers, non-positive lengths, radii, zooms, or viewBox dimensions, or non-integer/non-positive scale `steps` and `major`.
+- `TypeError`: invalid SVG tag or attribute names, malformed `Detail` IDs, or passing `drawing` alongside `viewBox`, `label`, `attrs`, or children on `Figure`.
 
-[See the projection example](stories/Primitives.stories.ts) · [Explore the mip pyramid](stories/Examples.stories.ts)
+Pass untrusted user input only as labels or text content. `toSvg` escapes text and quoted attribute values, not arbitrary SVG semantics; keep tag names, attribute names, and path data under application control and cap user-supplied `steps`.
 
-## Style and validate drawings
+## Other frameworks, core SVG, and DOM
 
-Use `strokeWidth`, `stroke`, `fill` and `opacity` directly on primitives. For other SVG attributes, use their SVG names in `attrs`, as in `attrs={{ "stroke-dasharray": "4 5" }}`.
+[Solid](docs/frameworks.md#solid), [Svelte](docs/frameworks.md#svelte), and [Vue](docs/frameworks.md#vue) expose the same components as optional peer dependencies.
 
-Choose the label positions and leave enough space for the longest value. Figure throws `RangeError` for invalid dimensions such as identical measurement endpoints, a nonpositive lens radius or fractional tick counts. It throws `TypeError` for malformed SVG names or lens IDs.
+For server-rendered SVG strings or framework-free apps, build a `Mark` with the dependency-free core (`@understudy-build/figure`) and render it with `toSvg`, mount it with `toElement` from `@understudy-build/figure/dom`, or pass it to `<Fig.Figure drawing={drawing} />`. See the [framework and core guide](docs/frameworks.md).
 
-Pass user text as labels. `toSvg` escapes text and quoted attributes, but arbitrary SVG can contain scripts and external references. Keep tag names, attributes and paths under application control. Bound user-supplied tick counts before constructing a scale.
+To target another renderer, invoke any `Mark` with a [`Renderer`](src/svg.ts) function; [src/dom.ts](src/dom.ts) is a minimal reference implementation.
 
-For another rendering target, call a mark with a [renderer](src/svg.ts). It receives each tag, its SVG attributes and either text or already rendered children. The [DOM adapter](src/dom.ts) shows how to use this interface.
+## Local development
 
-## Run the examples
-
-Use Node 24.11 or newer and the pnpm version pinned in `package.json`.
+Requires Node 24.11 or newer and the pnpm version pinned in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm storybook
 ```
 
-Open [the React signal delay](http://127.0.0.1:6007/?path=/story/frameworks--react) and drag the slider to move the second waveform. In [the rotary encoder](http://127.0.0.1:6007/?path=/story/examples--rotary-encoder), turn the pointer past 62°. Expand **SVG source** to inspect the result. In **Frameworks**, compare the same signal delay in four apps. The toolbar switches between Paper and Ink.
+Storybook includes interactive framework comparisons, theme sheets, and Motion-driven animation scenes (Motion is a dev dependency only).
 
-In **Animation**, scrub through [the optical assembly](http://127.0.0.1:6007/?path=/story/animation--exploded-view) or follow the violet band around [the trefoil](http://127.0.0.1:6007/?path=/story/animation--projection). Select a chapter to pause at that step. With reduced motion enabled, these stories start on their final frame.
-
-Drag the [orientation cube](http://127.0.0.1:6007/?path=/story/animation--orbit) to rotate it. Select **Move** or hold Shift to slide it across the canvas. Choose **X**, **Y** or **Z** to constrain either action to a local axis. **Spin** turns the cube around the selected axis, or Y in free mode.
-
-The [Storybook player](stories/animation/player.tsx) uses Motion to animate one number from 0 to 1. Each [timed scene](stories/animation) computes its geometry from that value. Motion is a development dependency. Apps can supply progress from a slider, a scroll position or their own animation library.
-
-- `pnpm check` checks formatting, lint, types, unit and server rendering tests, the ESM build, bundle size and the packed package in an isolated project.
-- `pnpm build-storybook` writes the gallery to `storybook-static/`.
-- `pnpm exec playwright install chromium` installs the browser for `pnpm test-storybook`, which builds the gallery and tests the interactions.
-- `pnpm exec changeset` records a package change for release.
+- `pnpm check`: format, lint, typecheck, unit/SSR tests, build, bundle size, and packed consumer test.
+- `pnpm build-storybook`: build the static gallery into `storybook-static/`.
+- `pnpm test-storybook`: build Storybook and run Playwright tests (run `pnpm exec playwright install chromium` once first).
+- `pnpm exec changeset`: record a changeset for release.
 
 ## License
 
