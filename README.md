@@ -165,6 +165,10 @@ pnpm storybook
 
 Open [the React signal delay](http://127.0.0.1:6007/?path=/story/frameworks--react) and drag the slider to move the second waveform. In [the rotary encoder](http://127.0.0.1:6007/?path=/story/examples--rotary-encoder), turn the pointer past 62°. Expand **SVG source** to inspect the result. In **Frameworks**, compare the same signal delay in four apps. The toolbar switches between Paper and Ink.
 
+In **Animation**, scrub through [the optical assembly](http://127.0.0.1:6007/?path=/story/animation--exploded-view) or follow the violet band around [the trefoil](http://127.0.0.1:6007/?path=/story/animation--projection). Select a chapter to pause at that step. With reduced motion enabled, each story starts on its final frame.
+
+The [Storybook player](stories/animation/player.tsx) uses Motion to animate one number from 0 to 1. Each [scene](stories/animation) computes its geometry from that value. Motion is a development dependency. Apps can supply progress from a slider, a scroll position or their own animation library.
+
 - `pnpm check` checks formatting, lint, types, unit and server rendering tests, the ESM build, bundle size and the packed package in an isolated project.
 - `pnpm build-storybook` writes the gallery to `storybook-static/`.
 - `pnpm exec playwright install chromium` installs the browser for `pnpm test-storybook`, which builds the gallery and tests the interactions.

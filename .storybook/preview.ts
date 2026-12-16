@@ -19,6 +19,8 @@ export default {
   initialGlobals: { material: "paper" },
   parameters: {
     layout: "fullscreen",
-    options: { storySort: { order: ["Examples", "Themes", "Primitives", "Frameworks"] } },
+    options: {
+      storySort: { order: ["Examples", "Animation", "Themes", "Primitives", "Frameworks"] },
+    },
   },
 } satisfies Preview
