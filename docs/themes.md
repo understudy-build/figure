@@ -1,23 +1,10 @@
-# Theme a drawing
+# Themes and SVG export
 
-A theme controls color, typography and line weights across drawings. Open [Compare palettes](http://127.0.0.1:6007/?path=/story/themes--comparison-sheet) in a running Storybook. Move the bearing, switch palettes and select **Save SVG**.
+Themes control color, typography, line weight, and label halos through `--fig-*` CSS custom properties on `<svg>`.
 
-## Pick a palette
+## Apply a preset
 
-Import only the presets you use from `@understudy-build/figure/themes`.
-
-| Preset      | Background    | Ink      | Accent   |
-| ----------- | ------------- | -------- | -------- |
-| `paper`     | Warm gray     | Charcoal | Violet   |
-| `ink`       | Near black    | Ivory    | Lavender |
-| `blueprint` | Prussian blue | White    | Yellow   |
-| `graphite`  | Off-white     | Gray     | Black    |
-| `technical` | White         | Black    | Red      |
-| `terminal`  | Dark green    | Green    | Lime     |
-
-## Set a local accent
-
-Wrap an article or section in `Fig.ThemeProvider` to share a theme without adding a DOM element. Each `Fig.Figure` reads the nearest provider. Nested providers inherit any fields they omit. In this example, the figure keeps the Paper background and changes the accent and line weight.
+Import presets individually from `@understudy-build/figure/themes`.
 
 ```tsx
 import * as Fig from "@understudy-build/figure/react"
@@ -39,11 +26,20 @@ export function Echo() {
 }
 ```
 
-Inside a figure, use `tone` to choose a color for a mark. An explicit stroke or fill wins for that property. Apply `tone="ink"` to return to the primary color inside a group. For a solid point or text use `fill` for a one-off color. For a line use `stroke`.
+`Fig.ThemeProvider` adds no wrapper DOM element; nested providers inherit omitted fields from their parent. Inside a figure, `tone` (`"ink"`, `"muted"`, or `"accent"`) sets `currentColor`. An explicit `stroke` (for lines) or `fill` (for solid points and text) overrides the tone for that property, and `tone="ink"` resets back to the primary color inside a colored group.
+
+| Preset      | Background    | Ink      | Accent   |
+| ----------- | ------------- | -------- | -------- |
+| `paper`     | Warm gray     | Charcoal | Violet   |
+| `ink`       | Near black    | Ivory    | Lavender |
+| `blueprint` | Prussian blue | White    | Yellow   |
+| `graphite`  | Off-white     | Gray     | Black    |
+| `technical` | White         | Black    | Red      |
+| `terminal`  | Dark green    | Green    | Lime     |
 
 ## Inherit site styles
 
-Set custom properties on an ancestor for site-wide defaults. No provider or stylesheet import is required.
+Set `--fig-*` custom properties on any ancestor for site-wide defaults without a provider or stylesheet import.
 
 ```css
 article {
@@ -62,23 +58,29 @@ article {
 }
 ```
 
-A theme on a figure takes precedence over a provider, then inherited CSS and finally the defaults. With a portable drawing, the theme supplied to `fig.drawing` sits between the provider and the figure’s local theme.
+Theme values resolve from lowest to highest precedence:
+
+1. Built-in fallbacks (table below)
+2. Ancestor `--fig-*` CSS custom properties
+3. Nearest `ThemeProvider` (nested providers merge parent to child)
+4. `theme` passed to `fig.drawing` (when rendering a portable `Mark`)
+5. Local `theme` prop on `Fig.Figure` or `fig.toSvg`
 
 | Theme field | CSS property      | Default without a preset                                  |
 | ----------- | ----------------- | --------------------------------------------------------- |
-| `paper`     | `--fig-paper`     | Transparent background, white open points and label halos |
-| `ink`       | `--fig-ink`       | Inherited text color                                      |
+| `paper`     | `--fig-paper`     | Transparent background; white open points and label halos |
+| `ink`       | `--fig-ink`       | Inherited `currentColor`                                  |
 | `muted`     | `--fig-muted`     | `#767676`                                                 |
 | `accent`    | `--fig-accent`    | `#6948bc`                                                 |
-| `guide`     | `--fig-guide`     | 0.3 opacity                                               |
-| `weight`    | `--fig-weight`    | 1 drawing unit                                            |
+| `guide`     | `--fig-guide`     | `0.3` opacity                                             |
+| `weight`    | `--fig-weight`    | `1` drawing unit                                          |
 | `font`      | `--fig-font`      | `monospace`                                               |
-| `fontSize`  | `--fig-font-size` | 13 in a theme, `13px` in CSS                              |
-| `halo`      | `--fig-halo`      | 5 drawing units                                           |
+| `fontSize`  | `--fig-font-size` | `13` (number) in `Theme`, `13px` in CSS                   |
+| `halo`      | `--fig-halo`      | `5` drawing units                                         |
 
 ## Export an SVG
 
-An SVG file has no access to the page’s CSS or framework context. Pass a preset when exporting to embed its values in the SVG. Fonts still need to be available on the viewing device.
+Standalone SVG files cannot read page CSS or framework context. Pass a full preset to `fig.toSvg` so its custom properties are embedded on the root `<svg>`. Fonts still depend on what is installed on the viewing device.
 
 ```ts
 import * as fig from "@understudy-build/figure"
@@ -92,4 +94,4 @@ const ruler = fig.drawing({ viewBox: [0, 0, 320, 50], label: "30 intervals" }, [
 const svg = fig.toSvg(ruler, { theme: blueprint })
 ```
 
-The export theme overrides matching fields for this call. The original drawing can still render in another theme.
+`fig.toSvg` applies the export theme only for that call; the same `Mark` can be exported or rendered again under a different theme.
