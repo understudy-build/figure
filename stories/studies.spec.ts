@@ -22,6 +22,7 @@ const studies = [
   ["phased-array", "Phased array", "Right"],
   ["status-lamp", "Status lamp", "Adjust"],
 ] as const
+const interactive = ["two-silhouettes", "moire-dial", "ordinal-ruler", "possible-paths"]
 const open = async (page: Page, id: string) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(`/iframe.html?viewMode=story&id=studies--${id}&globals=material:ink`)
@@ -93,13 +94,99 @@ test("a looping mechanism plays on past its last frame", async ({ page }) => {
 test("the index sheet shows every study and opens each one", async ({ page }) => {
   await page.goto("/iframe.html?viewMode=story&id=studies--index-sheet")
   const links = page.getByRole("listitem").getByRole("link")
-  await expect(links).toHaveCount(studies.length)
+  await expect(links).toHaveCount(studies.length + interactive.length)
   const hrefs = await links.evaluateAll((all) => all.map((link) => link.getAttribute("href")))
-  expect(hrefs).toEqual(studies.map(([id]) => `./?path=/story/studies--${id}`))
+  expect(hrefs).toEqual(
+    [...studies.map(([id]) => id), ...interactive].map((id) => `./?path=/story/studies--${id}`),
+  )
   await page.getByRole("link", { name: "Strain wave gear" }).click()
   await expect(
     page
       .frameLocator("#storybook-preview-iframe")
       .getByRole("heading", { name: "Strain wave gear" }),
   ).toBeVisible()
+})
+
+test.describe("interactive studies", () => {
+  test.use({ viewport: { width: 375, height: 720 }, hasTouch: true })
+  test.afterEach(async ({ page }) => {
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375)
+  })
+
+  test("carving leaves both shadows intact at the minimum", async ({ page }) => {
+    await open(page, "two-silhouettes")
+    const slider = page.getByRole("slider", { name: "Carve away cubes" })
+    await slider.press("End")
+    await expect(page.getByRole("img", { name: /193 cubes.* 0 changed cells/ })).toBeVisible()
+    await expect(page.getByRole("status")).toContainText("1134 of 1327")
+    await slider.press("Home")
+    await expect(page.getByRole("img", { name: /1327 cubes.* 0 changed cells/ })).toBeVisible()
+  })
+
+  test("the moiré dial amplifies motion only while both sheets are stacked", async ({ page }) => {
+    await open(page, "moire-dial")
+    const slider = page.getByRole("slider", { name: "Turn upper sheet" })
+    const status = page.getByRole("status")
+    await expect(status).toContainText("30.00°")
+    await slider.press("End")
+    await expect(status).toContainText("120.00°")
+    await page.getByRole("button", { name: "Lift top sheet" }).click()
+    await expect(slider).toBeDisabled()
+    await expect(page.getByRole("img", { name: /72 spiral grooves/ })).toBeVisible()
+    await page.getByRole("button", { name: "Stack both" }).click()
+    await slider.press("Home")
+    await expect(status).toContainText("travel 0.00°")
+  })
+
+  test("stretching the first interval reverses the means with all six ranks fixed", async ({
+    page,
+  }) => {
+    await open(page, "ordinal-ruler")
+    const slider = page.getByRole("slider", { name: "Stretch first interval" })
+    const status = page.getByRole("status")
+    await expect(status).toContainText("The rings lead")
+    await slider.fill("3")
+    await expect(status).toContainText("An exact tie")
+    const graphic = page.getByRole("img", { name: /Dot ranks/ })
+    const box = (await graphic.boundingBox())!
+    await page.mouse.move(box.x + box.width * 0.36, box.y + box.height * 0.6)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.52, box.y + box.height * 0.6, { steps: 4 })
+    await page.mouse.up()
+    await expect(slider).toHaveValue("6")
+    await expect(status).toContainText("dots now lead")
+    await expect(
+      page.getByRole("img", { name: /Dot ranks 2, 3, 7. Ring ranks 1, 5, 8/ }),
+    ).toBeVisible()
+    await expect(page.getByText("mean 9.00")).toBeVisible()
+    await expect(page.getByText("mean 8.00")).toBeVisible()
+    await page.getByRole("button", { name: "Ring 1 → 2" }).click()
+    await expect(status).toContainText("Rings lead for every")
+    await page.getByRole("button", { name: "Undo" }).click()
+    await expect(status).toContainText("dots now lead")
+  })
+
+  test("knots require, exclude and release paths, including incompatible rules", async ({
+    page,
+  }) => {
+    await open(page, "possible-paths")
+    const status = page.getByRole("status")
+    await expect(status).toContainText("524 of 924")
+    await page.getByRole("button", { name: "Clear" }).click()
+    await expect(status).toContainText("924 of 924")
+    const center = page.getByRole("button", { name: /Step 6, level 0/ })
+    await center.tap()
+    await expect(status).toContainText("400 of 924")
+    await center.press("Enter")
+    await expect(status).toContainText("524 of 924")
+    await center.press("Space")
+    await expect(status).toContainText("924 of 924")
+    await page.getByRole("button", { name: "Conflict" }).click()
+    await expect(status).toContainText("No route survives")
+    await page.getByRole("button", { name: /Step 8, level -4. Must pass/ }).click()
+    await expect(status).toContainText("28 of 924")
+    await page.getByRole("button", { name: "Clear" }).click()
+    await page.getByRole("button", { name: /Step 6, level 6/ }).click()
+    await expect(status).toContainText("One of 924")
+  })
 })
