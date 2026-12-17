@@ -1,5 +1,6 @@
 import * as curves from "../curve.ts"
 import { positive, turn, type Point, type Point3 } from "../geometry.ts"
+import { stack, type Rim } from "./rim.ts"
 import { split, type Loop } from "./split.ts"
 import { add, cross, dot, minus, times, unit } from "./vector.ts"
 
@@ -41,13 +42,21 @@ function area(loop: Loop): Point3 {
   return sum
 }
 
+/** Faces that turn by less than this many radians read as one smooth surface. */
+const gentle = 0.6
+
 /**
  * Join polygons into a solid. Points that coincide are shared, edges sharper than crease radians
  * are drawn, and a closed solid is turned outside out whichever way its polygons wind.
  */
-export function mesh(
-  polygons: readonly Polygon[],
-  { crease = 0.6 }: { crease?: number } = {},
+export function mesh(polygons: readonly Polygon[], options: { crease?: number } = {}): Solid {
+  return assemble(polygons, options)
+}
+
+/** Build a solid where joint, when it has an answer, says whether two polygons meet at a crease. */
+export function assemble<P extends Polygon>(
+  polygons: readonly P[],
+  { crease = gentle, joint }: { crease?: number; joint?: (a: P, b: P) => boolean | undefined } = {},
 ): Solid {
   const points: Point3[] = []
   const known = new Map<string, number>()
@@ -61,19 +70,22 @@ export function mesh(
     }
     return index
   }
-  const faces: { loops: number[][]; normal: Point3; section: boolean }[] = []
+  const faces: { loops: number[][]; normal: Point3; size: number; section: boolean; source: P }[] =
+    []
   let volume = 0
-  for (const { loops: source, section = false } of polygons) {
-    const loops = source
+  for (const polygon of polygons) {
+    const { loops: given, section = false } = polygon
+    const loops = given
       .map((loop) => loop.map(weld).filter((index, i, all) => index !== all.at(i - 1)))
       .filter((loop) => loop.length > 2)
     if (!loops.length) continue
     const sum = loops
       .map((loop) => area(loop.map((i) => points[i]!)))
       .reduce(add, [0, 0, 0] as Point3)
-    if (Math.hypot(...sum) < 1e-9) continue
+    const size = Math.hypot(...sum)
+    if (size < 1e-9) continue
     volume += dot(sum, points[loops[0]![0]!]!)
-    faces.push({ loops, normal: unit(sum), section })
+    faces.push({ loops, normal: unit(sum), size, section, source: polygon })
   }
 
   const shared = new Map<number, { ends: [number, number]; faces: number[] }>()
@@ -108,21 +120,38 @@ export function mesh(
       })
   })
   const sharp = (a: number, b: number) =>
-    dot(faces[a]!.normal, faces[b]!.normal) < limit || faces[a]!.section !== faces[b]!.section
+    faces[a]!.section !== faces[b]!.section ||
+    (joint?.(faces[a]!.source, faces[b]!.source) ?? dot(faces[a]!.normal, faces[b]!.normal) < limit)
+  const edges = Array.from(shared.values(), (edge) => ({
+    ...edge,
+    crease: edge.faces.length !== 2 || sharp(edge.faces[0]!, edge.faces[1]!),
+  }))
+  // At the points a crease of the surface itself touches, the pairs of faces that meet smoothly.
+  const creased = new Map<number, number[][]>()
+  for (const { ends, crease: drawn, faces: near } of edges)
+    if (drawn && near.length === 2 && near.every((f) => !faces[f]!.section))
+      for (const end of ends) creased.set(end, [])
+  for (const { ends, crease: drawn, faces: near } of edges)
+    if (!drawn) for (const end of ends) creased.get(end)?.push(near)
   // Away from creases every face at a point agrees on the normal, so work it out once.
   const agreed = new Map<number, Point3>()
   for (const [index, near] of around)
     if (near.every(({ face: a }, i) => near.every(({ face: b }, k) => k <= i || !sharp(a, b))))
       agreed.set(index, blend(near))
   function blend(near: readonly { face: number; angle: number }[]): Point3 {
+    const least = Math.min(...near.map(({ face }) => faces[face]!.size))
     let x = 0,
       y = 0,
       z = 0
     for (const { face, angle } of near) {
-      const { normal } = faces[face]!
-      x += normal[0] * angle
-      y += normal[1] * angle
-      z += normal[2] * angle
+      const { normal, size } = faces[face]!
+      // A face many times larger than its neighbor is a flat side next to a fillet and stays flat.
+      // Faces of similar size sample one round surface, where angles alone give the truest outline.
+      // The limit leaves a flat side just enough lean to find its outline when seen edge on.
+      const weight = angle * (1 + Math.min(size / least / 8, 20) ** 3)
+      x += normal[0] * weight
+      y += normal[1] * weight
+      z += normal[2] * weight
     }
     return Math.hypot(x, y, z) > 1e-9 ? unit([x, y, z]) : faces[near[0]!.face]!.normal
   }
@@ -130,6 +159,17 @@ export function mesh(
     const same = agreed.get(index)
     if (same) return same
     const near = around.get(index)!
+    const pairs = creased.get(index)
+    if (pairs) {
+      // The faces reached without crossing a crease share one normal, so no outline can slip
+      // between two that disagree, as where the corner of a rounded rim fades into the flat.
+      const reached = [f]
+      for (const at of reached)
+        for (const pair of pairs)
+          if (pair.includes(at))
+            for (const face of pair) if (!reached.includes(face)) reached.push(face)
+      return blend(near.filter(({ face }) => reached.includes(face)))
+    }
     const smooth = near.filter(({ face }) => !sharp(f, face))
     // Smooth steps that add up to a sharp turn mean the surface comes to a point here.
     const tip = smooth.some(({ face }) =>
@@ -142,17 +182,14 @@ export function mesh(
     closed,
     faces: faces.map((face, f) => {
       const corners = face.loops.map((loop) => loop.map((index) => corner(f, index)))
-      const curved = corners.some((loop) => loop.some((n) => dot(n, face.normal) < 1 - 1e-7))
+      const curved = corners.some((loop) => loop.some((n) => dot(n, face.normal) < 1 - 1e-12))
       return { loops: face.loops, normal: face.normal, section: face.section, corners, curved }
     }),
-    edges: Array.from(shared.values(), (edge) => ({
-      ...edge,
-      crease: edge.faces.length !== 2 || sharp(edge.faces[0]!, edge.faces[1]!),
-    })),
+    edges,
   }
 }
 
-function wind(loop: readonly Point[], direction: 1 | -1): readonly Point[] {
+export function wind(loop: readonly Point[], direction: 1 | -1): readonly Point[] {
   let sum = 0
   loop.forEach(([x, y], i) => {
     const [u, v] = loop.at(i - 1)!
@@ -168,27 +205,46 @@ export function extrude(
   {
     depth,
     holes = [],
-    crease,
-  }: { depth: number; holes?: readonly (readonly Point[] | curves.Curve)[]; crease?: number },
+    crease = gentle,
+    rim,
+  }: {
+    depth: number
+    holes?: readonly (readonly Point[] | curves.Curve)[]
+    crease?: number
+    rim?: Rim
+  },
 ): Solid {
   positive(depth, "depth")
   const loops = [
     wind(curves.polygon(outline), 1),
     ...holes.map((hole) => wind(curves.polygon(hole), -1)),
   ]
-  const lift = (z: number) => loops.map((loop) => loop.map(([x, y]): Point3 => [x, y, z]))
-  const top = lift(depth),
-    bottom = lift(0)
-  const walls = bottom.flatMap((loop, l) =>
-    loop.map((b, i): Polygon => {
-      const a = loop.at(i - 1)!
-      return { loops: [[a, b, top[l]![i]!, top[l]!.at(i - 1)!]] }
-    }),
+  const levels = stack(loops, { depth, rim })
+  type Side = Polygon & { wall?: Point }
+  const walls = levels.slice(1).flatMap((top, j) =>
+    levels[j]!.flatMap((loop, l) =>
+      loop.map((b, i): Side => {
+        const a = loop.at(i - 1)!,
+          [x, y] = loops[l]![i]!,
+          [u, v] = loops[l]!.at(i - 1)!
+        const length = Math.hypot(x - u, y - v)
+        return {
+          loops: [[a, b, top[l]![i]!, top[l]!.at(i - 1)!]],
+          wall: [(x - u) / length, (y - v) / length],
+        }
+      }),
+    ),
   )
-  return mesh(
-    [{ loops: top }, { loops: bottom.map((loop) => loop.toReversed()) }, ...walls],
-    crease === undefined ? {} : { crease },
-  )
+  const ends: Side[] = [
+    { loops: levels.at(-1)! },
+    { loops: levels[0]!.map((loop) => loop.toReversed()) },
+  ]
+  return assemble([...ends, ...walls], {
+    crease,
+    // A sharp corner of the outline stays sharp all the way over a rounded rim.
+    joint: ({ wall: p }, { wall: q }) =>
+      p && q && p[0] * q[0] + p[1] * q[1] < Math.cos(crease) ? true : undefined,
+  })
 }
 
 /**
@@ -227,61 +283,6 @@ export function lathe(
   )
 }
 
-/** Sweep a circle along a path. The frame is carried forward, so the tube never twists. */
-export function tube(
-  path: readonly Point3[],
-  { radius, closed = false, steps = 12 }: { radius: number; closed?: boolean; steps?: number },
-): Solid {
-  positive(radius, "radius")
-  if (path.length < 2) throw new RangeError("A tube needs at least two points")
-  const last = path.length - 1
-  const tangents = path.map((_, i) =>
-    unit(
-      minus(
-        path[closed ? (i + 1) % path.length : Math.min(i + 1, last)]!,
-        path[closed ? (i + last) % path.length : Math.max(i - 1, 0)]!,
-      ),
-    ),
-  )
-  const normals: Point3[] = []
-  for (const tangent of tangents) {
-    const previous: Point3 = normals.at(-1) ?? (Math.abs(tangent[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])
-    normals.push(unit(minus(previous, times(tangent, dot(previous, tangent)))))
-  }
-  // Parallel transport comes back turned. Spread the difference over the closed loop.
-  let slip = 0
-  if (closed) {
-    const t = tangents[0]!,
-      start = normals[0]!,
-      end = normals[last]!
-    const back = unit(minus(end, times(t, dot(end, t))))
-    slip = Math.atan2(dot(cross(back, start), t), dot(back, start))
-  }
-  const rings = path.map((center, i) => {
-    const n = normals[i]!,
-      b = cross(tangents[i]!, n)
-    return Array.from({ length: steps }, (_, k) => {
-      const angle = (k / steps) * turn + (slip * i) / path.length
-      return add(
-        center,
-        add(times(n, radius * Math.cos(angle)), times(b, radius * Math.sin(angle))),
-      )
-    })
-  })
-  const polygons: Polygon[] = []
-  for (let i = 0; i < (closed ? path.length : last); i++) {
-    const a = rings[i]!,
-      b = rings[(i + 1) % path.length]!
-    for (let k = 0; k < steps; k++) {
-      const n = (k + 1) % steps
-      polygons.push({ loops: [[a[k]!, a[n]!, b[n]!, b[k]!]] })
-    }
-  }
-  if (!closed) polygons.push({ loops: [rings[0]!.toReversed()] }, { loops: [rings[last]!] })
-  // Round even with few sides. Only the flat ends are sharp.
-  return mesh(polygons, { crease: 1.2 })
-}
-
 /** A box resting on z = 0 and centered on the z axis. */
 export function box([width, length, height]: Point3): Solid {
   const x = width / 2,
@@ -304,7 +305,8 @@ export function sphere(radius: number, { steps = 64 }: { steps?: number } = {}):
     const angle = (i / rows) * (turn / 2)
     return [i % rows ? radius * Math.sin(angle) : 0, -radius * Math.cos(angle)]
   })
-  return lathe(profile, { steps })
+  // Round however few sides it has, so no facet may count as a crease.
+  return lathe(profile, { steps, crease: turn / 2 })
 }
 
 /** A single polygon. It can hide lines behind it and catch shadows, but has no thickness. */
@@ -313,6 +315,15 @@ export function sheet(
   holes: readonly (readonly Point3[])[] = [],
 ): Solid {
   return mesh([{ loops: [outline, ...holes] }])
+}
+
+/** Whether two faces of a solid meet at a crease, or nothing when they share no edge. */
+export function creases({ faces, edges }: Solid): (f: number, g: number) => boolean | undefined {
+  const pair = (f: number, g: number) => Math.min(f, g) * faces.length + Math.max(f, g)
+  const known = new Map<number, boolean>()
+  for (const { faces: near, crease } of edges)
+    if (near.length === 2) known.set(pair(near[0]!, near[1]!), crease)
+  return (f, g) => known.get(pair(f, g))
 }
 
 // A corner that lies on a cutting plane leaves an empty sliver on one side of it.
@@ -329,8 +340,9 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
     normal: unit(normal),
     offset,
   }))
-  type Piece = Polygon & { normal: Point3; inFront: boolean[] }
-  let pieces: Piece[] = solid.faces.map(({ loops, normal, section }) => ({
+  type Piece = Polygon & { normal: Point3; inFront: boolean[]; face?: number }
+  let pieces: Piece[] = solid.faces.map(({ loops, normal, section }, face) => ({
+    face,
     normal,
     section,
     loops: loops.map((loop) => loop.map((i) => solid.points[i]!)),
@@ -378,7 +390,11 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
     return cap.filter(({ inFront }) => inFront.every(Boolean))
   })
   const kept = pieces.filter(({ inFront }) => !inFront.every(Boolean))
-  return mesh(kept.length ? [...kept, ...caps] : [])
+  const crease = creases(solid)
+  return assemble(kept.length ? [...kept, ...caps] : [], {
+    joint: ({ face: f }, { face: g }) =>
+      f === undefined || g === undefined ? undefined : f !== g && crease(f, g),
+  })
 }
 
 /** Follow directed links end to end into loops. */
