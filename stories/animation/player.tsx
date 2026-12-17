@@ -34,15 +34,17 @@ export type Film = {
 
 function usePlayback(seconds: number) {
   const [preference] = useState(() => matchMedia("(prefers-reduced-motion: reduce)"))
-  const [progress, setProgress] = useState(preference.matches ? 1 : 0)
-  const [from, playFrom] = useState<number | null>(preference.matches ? null : 0)
+  // Read matches only once: polling it on animation renders lets Blink flip it before firing change.
+  const [progress, setProgress] = useState(() => (preference.matches ? 1 : 0))
+  const [from, playFrom] = useState<number | null>(() => (preference.matches ? null : 0))
   const loop = useRef<HTMLInputElement>(null)
   const playing = from !== null
 
   useEffect(() => {
-    function changed() {
-      if (preference.matches) playFrom(null)
+    function changed(event: MediaQueryListEvent) {
+      if (event.matches) playFrom(null)
     }
+    if (preference.matches) playFrom(null)
     preference.addEventListener("change", changed)
     return () => preference.removeEventListener("change", changed)
   }, [preference])
