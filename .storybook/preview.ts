@@ -20,7 +20,9 @@ export default {
   parameters: {
     layout: "fullscreen",
     options: {
-      storySort: { order: ["Examples", "Animation", "Themes", "Primitives", "Frameworks"] },
+      storySort: {
+        order: ["Examples", "Studies", "Animation", "Themes", "Primitives", "Frameworks"],
+      },
     },
   },
 } satisfies Preview

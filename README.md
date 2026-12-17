@@ -88,6 +88,47 @@ export function Dial({ degrees }: { degrees: number }) {
 
 `Fig.Detail` clips and scales its children inside a circular inset, so the same JSX renders both the source and the close-up. Every lens needs a page-unique SVG `id` matching `/^[a-zA-Z_][\w-]*$/`; prefixing and stripping colons from `useId()` keeps the ID valid and stable.
 
+## Draw solids
+
+[![Nine animated studies: a turbofan, a radial engine, a ball valve in section, a gear train, a Hopf fibration, a camera stage, an escapement, a transfer orbit and a phased array](docs/images/studies.png)](stories/Studies.stories.ts)
+
+`@understudy-build/figure/space` turns, cuts and lights 3D parts, and draws them as vector line work with hidden lines removed or dashed.
+
+```tsx
+import * as Fig from "@understudy-build/figure/react"
+import * as space from "@understudy-build/figure/space"
+
+const block = space.extrude(
+  [
+    [-40, -30],
+    [40, -30],
+    [40, 30],
+    [-40, 30],
+  ],
+  { depth: 24 },
+)
+const pin = space.lathe([
+  [0, 0],
+  [12, 0],
+  [12, 60],
+  [0, 60],
+])
+
+export function Assembly({ azimuth }: { azimuth: number }) {
+  const { mark } = space.view(space.camera({ origin: [140, 130], azimuth }), [
+    { solid: block, shade: true },
+    { solid: pin, tone: "accent", hidden: true },
+  ])
+  return (
+    <Fig.Figure viewBox={[0, 0, 280, 200]} label="Pin through a block">
+      <Fig.Mark of={mark} />
+    </Fig.Figure>
+  )
+}
+```
+
+The pin passes through the block, so its buried part is dashed. Nothing is painted over: covered lines are computed, and the drawing works on any background. The [guide to solids](docs/space.md) covers sections, perspective, shadows and callouts.
+
 ## Theme drawings
 
 ```tsx
@@ -117,9 +158,10 @@ Inside a figure, `tone` (`"ink"`, `"muted"`, or `"accent"`) selects a palette co
 | To draw                                  | Use                                                         |
 | ---------------------------------------- | ----------------------------------------------------------- |
 | A point, construction line, or direction | `Fig.Point`, `Fig.Guide`, `Fig.Arrow`                       |
-| A measurement, callout, or label         | `Fig.Dimension`, `Fig.Leader`, `Fig.Text`                   |
+| A measurement, callout, or label         | `Fig.Dimension`, `Fig.Angle`, `Fig.Leader`, `Fig.Text`      |
 | A linear ruler or radial dial            | `Fig.Scale`                                                 |
 | A circular magnified inset               | `Fig.Detail`                                                |
+| A 3D part or any core `Mark`             | `Fig.Mark`                                                  |
 | A custom shape or transform              | `Fig.Path`, native `<circle>`, `<g>`, or other SVG elements |
 
 - `Fig.Scale` draws `steps + 1` ticks for `kind="linear"` (including both endpoints) and `steps` ticks for `kind="radial"` (closing at tick 0). Defaults: `major` `5`, `majorLength` `14`, `minorLength` `5`.
@@ -154,7 +196,7 @@ pnpm install --frozen-lockfile
 pnpm storybook
 ```
 
-Storybook includes interactive framework comparisons, theme sheets, and Motion-driven animation scenes (Motion is a dev dependency only).
+Storybook includes twenty animated studies, interactive framework comparisons, theme sheets, and Motion-driven animation scenes (Motion is a dev dependency only).
 
 - `pnpm check`: format, lint, typecheck, unit/SSR tests, build, bundle size, and packed consumer test.
 - `pnpm build-storybook`: build the static gallery into `storybook-static/`.

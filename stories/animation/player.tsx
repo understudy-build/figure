@@ -1,21 +1,36 @@
 import type { StoryObj } from "@storybook/html-vite"
 import * as Fig from "@understudy-build/figure/react"
 import { animate } from "motion"
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react"
 import { createRoot } from "react-dom/client"
 import * as story from "storybook/preview-api"
 
 // oxlint-disable-next-line import/no-unassigned-import -- Scoped to the animation plates.
 import "./player.css"
 
-type Film = {
+/** How far the viewer has turned the camera from where the drawing puts it, in radians. */
+export type Turn = { azimuth: number; elevation: number }
+export type Film = {
   title: string
   number: string
   caption: string
   seconds: number
   chapters: readonly [name: string, start: number][]
-  Scene: ComponentType<{ progress: number }>
-}
+  size?: readonly [width: number, height: number]
+  /** The last frame meets the first, so the film repeats until told otherwise. */
+  cycle?: boolean
+} & (
+  | { orbit?: false; Scene: ComponentType<{ progress: number }> }
+  | { orbit: true; Scene: ComponentType<{ progress: number; turn: Turn }> }
+)
 
 function usePlayback(seconds: number) {
   const [preference] = useState(() => matchMedia("(prefers-reduced-motion: reduce)"))
@@ -73,7 +88,50 @@ function usePlayback(seconds: number) {
   return { progress, playing, toggle, seek, loop }
 }
 
-function Player({ title, number, caption, seconds, chapters, Scene }: Film) {
+const still: Turn = { azimuth: 0, elevation: 0 }
+
+/** Turn the camera by dragging or with the arrow keys. Escape and a double click put it back. */
+function useTurn() {
+  const [turn, setTurn] = useState(still)
+  const move = (x: number, y: number) =>
+    setTurn(({ azimuth, elevation }) => ({
+      azimuth: azimuth - x * 0.006,
+      elevation: Math.max(-1.2, Math.min(1.2, elevation + y * 0.006)),
+    }))
+  const keys: Record<string, [number, number]> = {
+    ArrowLeft: [-12, 0],
+    ArrowRight: [12, 0],
+    ArrowUp: [0, -12],
+    ArrowDown: [0, 12],
+  }
+  return {
+    turn,
+    stage: {
+      tabIndex: 0,
+      role: "application",
+      "aria-label": "Turn the drawing with the arrow keys",
+      onPointerDown: (event: PointerEvent<HTMLDivElement>) =>
+        event.currentTarget.setPointerCapture(event.pointerId),
+      onPointerMove(event: PointerEvent<HTMLDivElement>) {
+        if (event.currentTarget.hasPointerCapture(event.pointerId))
+          move(event.movementX, event.movementY)
+      },
+      onDoubleClick: () => setTurn(still),
+      onKeyDown(event: KeyboardEvent) {
+        const step = keys[event.key]
+        if (event.key === "Escape") setTurn(still)
+        else if (step) {
+          event.preventDefault()
+          move(...step)
+        }
+      },
+    },
+  }
+}
+
+function Player({ title, number, caption, seconds, chapters, size = [800, 440], ...rest }: Film) {
+  const [width, height] = size
+  const { turn, stage } = useTurn()
   const { progress, playing, toggle, seek, loop } = usePlayback(seconds)
   const action = playing ? "Pause" : progress === 1 ? "Replay" : "Play"
   const current = chapters.findLastIndex(([, start]) => progress >= start)
@@ -84,18 +142,29 @@ function Player({ title, number, caption, seconds, chapters, Scene }: Film) {
         <small>Motion / {number}</small>
       </header>
       <figure>
-        <Fig.Figure
-          viewBox={[0, 0, 800, 440]}
-          label={title}
-          attrs={{ style: "background:transparent" }}
-          theme={{ accent: "var(--accent)" }}
+        <div
+          {...(rest.orbit ? stage : {})}
+          className={[rest.orbit && "stage", width > 800 && "wide"].filter(Boolean).join(" ")}
         >
-          <Fig.Path
-            d="M17 22h10m-5 -5v10M773 22h10m-5 -5v10M17 418h10m-5 -5v10M773 418h10m-5 -5v10"
-            opacity={0.45}
-          />
-          <Scene progress={progress} />
-        </Fig.Figure>
+          <Fig.Figure
+            viewBox={[0, 0, width, height]}
+            label={title}
+            attrs={{ style: "background:transparent" }}
+            theme={{ accent: "var(--accent)" }}
+          >
+            <Fig.Path
+              d={[22, width - 22]
+                .flatMap((x) => [22, height - 22].map((y) => `M${x - 5} ${y}h10m-5 -5v10`))
+                .join("")}
+              opacity={0.45}
+            />
+            {rest.orbit ? (
+              <rest.Scene progress={progress} turn={turn} />
+            ) : (
+              <rest.Scene progress={progress} />
+            )}
+          </Fig.Figure>
+        </div>
         <div className="transport">
           <button type="button" className="play" onClick={toggle}>
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor">
@@ -119,7 +188,7 @@ function Player({ title, number, caption, seconds, chapters, Scene }: Film) {
             <span> / {seconds}s</span>
           </span>
           <label>
-            <input ref={loop} type="checkbox" />
+            <input ref={loop} type="checkbox" defaultChecked={rest.cycle ?? false} />
             Loop
           </label>
         </div>
