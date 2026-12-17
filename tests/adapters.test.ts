@@ -10,10 +10,22 @@ import { Signal as ReactSignal } from "../examples/React"
 import { Signal as SolidSignal } from "../examples/Signal.solid"
 import SvelteSignal from "../examples/Signal.svelte"
 import VueSignal from "../examples/Signal.vue"
-import { Figure as ReactFigure } from "../src/adapters/react.ts"
-import { Figure as SolidFigure } from "../src/adapters/solid.ts"
-import { Figure as SvelteFigure } from "../src/adapters/svelte.ts"
-import { Figure as VueFigure } from "../src/adapters/vue.ts"
+import {
+  Angle as ReactAngle,
+  Figure as ReactFigure,
+  Mark as ReactMark,
+} from "../src/adapters/react.ts"
+import {
+  Angle as SolidAngle,
+  Figure as SolidFigure,
+  Mark as SolidMark,
+} from "../src/adapters/solid.ts"
+import {
+  Angle as SvelteAngle,
+  Figure as SvelteFigure,
+  Mark as SvelteMark,
+} from "../src/adapters/svelte.ts"
+import { Angle as VueAngle, Figure as VueFigure, Mark as VueMark } from "../src/adapters/vue.ts"
 import * as fig from "../src/index.ts"
 
 const drawing = fig.drawing(
@@ -69,3 +81,28 @@ it("rejects a Vue slot that would be discarded by a complete drawing", async () 
     "Pass a drawing or compose",
   )
 })
+
+const mark = fig.group([fig.point([12, 8]), fig.guide([0, 0], { to: [12, 8] })], { tone: "accent" })
+const angle = { at: [10, 10], from: 0, to: 1, radius: 8, label: "57°" } as const
+const places = {
+  React: () => [
+    renderToStaticMarkup(createElement(ReactMark, { of: mark })),
+    renderToStaticMarkup(createElement(ReactAngle, angle)),
+  ],
+  Solid: () => [solid(() => SolidMark({ of: mark })), solid(() => SolidAngle(angle))],
+  Svelte: () => [
+    svelte(SvelteMark, { props: { of: mark } }).body,
+    svelte(SvelteAngle, { props: angle }).body,
+  ],
+  Vue: () => [vue(h(VueMark, { of: mark })), vue(h(VueAngle, angle))],
+}
+for (const [name, render] of Object.entries(places)) {
+  it(name + " places a core mark and an angle among its own elements", async () => {
+    const [placed, measured] = await Promise.all(render().map(async (html) => html))
+    expect(placed).toContain('cx="12"')
+    expect(placed).toContain("var(--fig-accent")
+    expect(placed).not.toContain("<svg")
+    expect(measured).toContain("M18 10A8 8 0 0 1")
+    expect(measured).toContain("57°")
+  })
+}

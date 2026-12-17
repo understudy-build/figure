@@ -1,4 +1,5 @@
 import * as fig from "@understudy-build/figure"
+import * as space from "@understudy-build/figure/space"
 import { blueprint } from "@understudy-build/figure/themes"
 
 const center = [40, 35] as const
@@ -21,3 +22,10 @@ const theme = { ...blueprint, weight: 1.5 } satisfies fig.Theme
 fig.toSvg(dial, { theme })
 // @ts-expect-error font size is numeric, in pixels
 fig.toSvg(dial, { theme: { fontSize: "13px" } })
+
+const part: space.Body = { solid: space.box([20, 20, 20]), shade: true }
+const { mark, sees }: space.View = space.view(space.camera({ origin: [40, 35] }), [part])
+const seen: boolean = sees([10, 10, 20])
+if (!seen || !fig.toSvg(mark).includes("<path")) throw new Error("No solid in the drawing")
+// @ts-expect-error a part is a solid or a set of wires
+space.view(space.camera(), [{ shade: true }])

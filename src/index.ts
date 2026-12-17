@@ -10,6 +10,6 @@ export {
 } from "./svg.ts"
 export { polar, projection, turn, type Point, type Point3 } from "./geometry.ts"
 export { point, guide, arrow, path, text } from "./marks.ts"
-export { dimension, leader, detail } from "./annotation.ts"
+export { dimension, angle, leader, detail } from "./annotation.ts"
 export { scale, type Scale } from "./scale.ts"
 export type { Theme, Tone } from "./theme.ts"

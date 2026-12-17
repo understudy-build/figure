@@ -7,13 +7,14 @@ import {
   type ReactElement,
 } from "react"
 
-import type { Mark, Renderer, Attributes } from "../svg.ts"
+import type { Renderer, Attributes } from "../svg.ts"
 import type { Theme } from "../theme.ts"
 import * as p from "./internal.ts"
 
 export { polar, projection, turn, type Point3 } from "../geometry.ts"
 export type { Theme, Tone } from "../theme.ts"
-export type { Mark, Attributes, ViewBox } from "../svg.ts"
+export type { Attributes, ViewBox } from "../svg.ts"
+export type Mark = import("../svg.ts").Mark
 export type Point = import("../geometry.ts").Point
 
 function prop(name: string): string {
@@ -86,8 +87,15 @@ export function Scale(props: p.ScaleProps): ReactElement {
 export function Dimension(props: p.DimensionProps): ReactElement {
   return p.dimension(props)(render)
 }
+export function Angle(props: p.AngleProps): ReactElement {
+  return p.angle(props)(render)
+}
 export function Leader(props: p.LeaderProps): ReactElement {
   return p.leader(props)(render)
+}
+/** Draw a core mark, such as a view of a 3D scene, among other components. */
+export function Mark({ of }: p.MarkProps): ReactElement {
+  return of(render)
 }
 export function Detail(props: p.DetailProps<ReactNode>): ReactElement {
   return wrap(p.detail(props), props.children)

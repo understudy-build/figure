@@ -1,13 +1,14 @@
 import { dynamic } from "@solidjs/web"
 import { createContext, useContext, Show, type Element } from "solid-js"
 
-import type { Mark, Renderer } from "../svg.ts"
+import type { Renderer } from "../svg.ts"
 import type { Theme } from "../theme.ts"
 import * as p from "./internal.ts"
 
 export { polar, projection, turn, type Point3 } from "../geometry.ts"
 export type { Theme, Tone } from "../theme.ts"
-export type { Mark, Attributes, ViewBox } from "../svg.ts"
+export type { Attributes, ViewBox } from "../svg.ts"
+export type Mark = import("../svg.ts").Mark
 export type Point = import("../geometry.ts").Point
 
 const context = createContext<() => Theme>(() => ({}))
@@ -67,8 +68,15 @@ export function Scale(props: p.ScaleProps): Element {
 export function Dimension(props: p.DimensionProps): Element {
   return reactive(() => p.dimension(props))
 }
+export function Angle(props: p.AngleProps): Element {
+  return reactive(() => p.angle(props))
+}
 export function Leader(props: p.LeaderProps): Element {
   return reactive(() => p.leader(props))
+}
+/** Draw a core mark, such as a view of a 3D scene, among other components. */
+export function Mark(props: p.MarkProps): Element {
+  return reactive(() => props.of)
 }
 export function Detail(props: p.DetailProps<Element>): Element {
   return reactive(

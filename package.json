@@ -44,6 +44,10 @@
       "types": "./dist/adapters/solid.d.ts",
       "default": "./dist/adapters/solid.js"
     },
+    "./space": {
+      "types": "./dist/space.d.ts",
+      "default": "./dist/space.js"
+    },
     "./svelte": {
       "types": "./dist/adapters/svelte.d.ts",
       "svelte": "./dist/adapters/svelte.js",

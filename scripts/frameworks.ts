@@ -10,7 +10,10 @@ export function frameworks({ ssr = false } = {}) {
 
 // Single-file components also import Figure before dist exists.
 export const source = [
-  { find: /^@understudy-build\/figure\/themes$/, replacement: resolve("src/themes.ts") },
+  {
+    find: /^@understudy-build\/figure\/(space|themes)$/,
+    replacement: resolve("src/$1.ts"),
+  },
   { find: /^@understudy-build\/figure$/, replacement: resolve("src/index.ts") },
   {
     find: /^@understudy-build\/figure\/(react|solid|svelte|vue)$/,

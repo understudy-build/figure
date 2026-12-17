@@ -25,7 +25,15 @@ export type PathProps = Style & { d: string }
 export type TextProps<T> = Style & { at: Point; children?: T }
 export type ScaleProps = Style & Scale
 export type DimensionProps = ArrowProps & { label: string; offset?: number }
+export type AngleProps = Style & {
+  at: Point
+  from: number
+  to: number
+  radius: number
+  label: string
+}
 export type LeaderProps = Style & { at: Point; to: Point; label: string }
+export type MarkProps = { of: Mark }
 export type DetailProps<T> = Style & Parameters<typeof annotations.detail>[0] & { children?: T }
 
 function attributes({ tone, stroke, strokeWidth, fill, opacity, attrs }: Style): Attributes {
@@ -95,6 +103,9 @@ export function scale(props: ScaleProps): Mark {
 }
 export function dimension(props: DimensionProps): Mark {
   return annotations.dimension(props.from, { ...props, attrs: attributes(props) })
+}
+export function angle(props: AngleProps): Mark {
+  return annotations.angle(props.at, { ...props, attrs: attributes(props) })
 }
 export function leader(props: LeaderProps): Mark {
   return annotations.leader(props.at, { ...props, attrs: attributes(props) })
