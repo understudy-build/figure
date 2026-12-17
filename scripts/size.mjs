@@ -43,8 +43,9 @@ await Promise.all(
     dimension: ["drawing", "dimension", "toSvg"],
     core: null,
     dom: ["toElement"],
+    space: null,
   }).map(async ([label, names]) => {
-    const file = manifest.exports[label === "dom" ? "./dom" : "."].default
+    const file = manifest.exports[label === "dom" || label === "space" ? "./" + label : "."].default
     const chunk = await bundle(file, names ? "{" + names.join(",") + "}" : "*")
     if (names) deepStrictEqual(new Set(chunk.exports), new Set(names))
     console.log(

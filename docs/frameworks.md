@@ -8,6 +8,7 @@ Figure exposes the same component API for React, Solid, Svelte, and Vue, alongsi
 | `@understudy-build/figure/solid`  | `solid-js` 2+, `@solidjs/web` 2+ | [Solid](#solid)                                       |
 | `@understudy-build/figure/svelte` | `svelte` 5.7+                    | [Svelte](#svelte)                                     |
 | `@understudy-build/figure/vue`    | `vue` 3.3+                       | [Vue](#vue)                                           |
+| `@understudy-build/figure/space`  | None                             | [3D solids as line work](space.md)                    |
 | `@understudy-build/figure/dom`    | None                             | [Vanilla DOM](#vanilla-dom)                           |
 | `@understudy-build/figure`        | None                             | [Server and core SVG](#share-a-drawing-with-a-server) |
 
@@ -188,5 +189,7 @@ export function Preview() {
 
 export const svg = fig.toSvg(drawing, { theme: blueprint })
 ```
+
+To place a core mark inside a composed figure, such as one from [`space.view`](space.md), pass it to `<Fig.Mark of={mark} />`.
 
 `drawing` already carries its `viewBox`, `label`, `attrs`, and children; passing any of those props alongside `drawing` throws a `TypeError`. A `ThemeProvider` supplies defaults to the preview; [pass a theme to `toSvg`](themes.md#export-an-svg) so exported files embed those values.

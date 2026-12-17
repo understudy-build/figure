@@ -12,13 +12,14 @@ import {
   type Slots,
 } from "vue"
 
-import type { Mark, Renderer } from "../svg.ts"
+import type { Renderer } from "../svg.ts"
 import type { Theme } from "../theme.ts"
 import * as p from "./internal.ts"
 
 export { polar, projection, turn, type Point3 } from "../geometry.ts"
 export type { Theme, Tone } from "../theme.ts"
-export type { Mark, Attributes, ViewBox } from "../svg.ts"
+export type { Attributes, ViewBox } from "../svg.ts"
+export type Mark = import("../svg.ts").Mark
 export type Point = import("../geometry.ts").Point
 
 const key: InjectionKey<() => Theme> = Symbol("Figure theme")
@@ -94,12 +95,22 @@ export const Dimension: FunctionalComponent<p.DimensionProps> = component<p.Dime
   p.dimension,
   [...style, "from", "to", "label", "offset"],
 )
+export const Angle: FunctionalComponent<p.AngleProps> = component<p.AngleProps>(p.angle, [
+  ...style,
+  "at",
+  "from",
+  "to",
+  "radius",
+  "label",
+])
 export const Leader: FunctionalComponent<p.LeaderProps> = component<p.LeaderProps>(p.leader, [
   ...style,
   "at",
   "to",
   "label",
 ])
+/** Draw a core mark, such as a view of a 3D scene, among other components. */
+export const Mark: FunctionalComponent<p.MarkProps> = component<p.MarkProps>(({ of }) => of, ["of"])
 export const Detail: FunctionalComponent<p.DetailProps<never>> = component<p.DetailProps<never>>(
   p.detail,
   [...style, "id", "at", "center", "radius", "zoom"],

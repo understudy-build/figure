@@ -45,3 +45,8 @@ export const badTheme: InstanceType<typeof Vue.ThemeProvider>["$props"] = {
   // @ts-expect-error a Vue provider accepts a typed theme
   theme: { weight: "thick" },
 }
+
+createElement(Fig.Mark, { of: fig.point(at) })
+createElement(Fig.Angle, { at, from: 0, to: 1, radius: 8, label: "57°" })
+// @ts-expect-error an angle needs a label
+createElement(Fig.Angle, { at, from: 0, to: 1, radius: 8 })

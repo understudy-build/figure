@@ -1,4 +1,4 @@
-import { coordinates, positive, type Point } from "./geometry.ts"
+import { coordinates, polar, positive, turn, type Point } from "./geometry.ts"
 import { arrow, guide, path, point, text } from "./marks.ts"
 import { element, group, type Attributes, type Mark } from "./svg.ts"
 
@@ -14,7 +14,7 @@ export function dimension(
 ): Mark {
   const dx = to[0] - from[0],
     dy = to[1] - from[1]
-  const angle = (Math.atan2(dy, dx) * 180) / Math.PI
+  const heading = (Math.atan2(dy, dx) * 180) / Math.PI
   const length = Math.hypot(dx, dy)
   positive(length, "dimension length")
   const mid: Point = [length / 2, offset]
@@ -31,11 +31,68 @@ export function dimension(
           "paint-order": "stroke",
           stroke: "var(--fig-paper, white)",
           "stroke-width": "var(--fig-halo, 5)",
-          ...(Math.abs(angle) > 90 ? { transform: "rotate(180 " + coordinates(mid) + ")" } : {}),
+          ...(Math.abs(heading) > 90 ? { transform: "rotate(180 " + coordinates(mid) + ")" } : {}),
         },
       }),
     ],
-    { ...attrs, transform: "translate(" + coordinates(from) + ") rotate(" + angle + ")" },
+    { ...attrs, transform: "translate(" + coordinates(from) + ") rotate(" + heading + ")" },
+  )
+}
+
+/** Measure from one direction to another, in radians. Positive sweeps run clockwise on screen. */
+export function angle(
+  center: Point,
+  {
+    from,
+    to,
+    radius,
+    label,
+    attrs,
+  }: { from: number; to: number; radius: number; label: string; attrs?: Attributes },
+): Mark {
+  positive(radius, "radius")
+  const sweep = to - from
+  if (!(Math.abs(sweep) <= turn)) throw new RangeError("An angle spans at most one turn")
+  const at = (direction: number, reach = radius) =>
+    polar(center, { angle: direction, radius: reach })
+  // A narrow angle has no room for arrowheads, so they shrink with it.
+  const head = Math.min(8, (Math.abs(sweep) * radius) / 3)
+  const wings = (direction: number, side: number) =>
+    [-0.45, 0.45]
+      .map((lean) => {
+        const tip = at(direction)
+        const wing = polar(tip, {
+          angle: direction + side * (turn / 4) + (side * head) / radius / 2 + lean,
+          radius: head,
+        })
+        return "M" + coordinates(wing) + "L" + coordinates(tip)
+      })
+      .join("")
+  const side = Math.sign(sweep)
+  // Two arcs, because a single one cannot close a full turn.
+  const arc = [from + sweep / 2, to]
+    .map(
+      (end) =>
+        "A" + [radius, radius, 0, 0, side > 0 ? 1 : 0].join(" ") + " " + coordinates(at(end)),
+    )
+    .join("")
+  return group(
+    [
+      guide(center, { to: at(from, radius + 5) }),
+      guide(center, { to: at(to, radius + 5) }),
+      ...(side
+        ? [path("M" + coordinates(at(from)) + arc + wings(from, side) + wings(to, -side))]
+        : []),
+      text(label, {
+        at: at(from + sweep / 2),
+        attrs: {
+          "paint-order": "stroke",
+          stroke: "var(--fig-paper, white)",
+          "stroke-width": "var(--fig-halo, 5)",
+        },
+      }),
+    ],
+    attrs,
   )
 }
 

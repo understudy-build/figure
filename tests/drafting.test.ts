@@ -41,3 +41,15 @@ it("rejects degenerate geometry before it reaches SVG", () => {
   ).toThrow(TypeError)
   expect(() => fig.toSvg(fig.point([Infinity, 2]))).toThrow(RangeError)
 })
+
+const measure = (to: number) =>
+  fig.toSvg(fig.angle([0, 0], { from: 0, to, radius: 20, label: "90°" }))
+
+it("draws an angle the way it was measured and reads it at the middle", () => {
+  const right = measure(fig.turn / 4)
+  expect(right).toContain("M20 0A20 20 0 0 1")
+  expect(right).toMatch(/<text x="14\.14\d*" y="14\.14\d*"/)
+  expect(measure(-fig.turn / 4)).toContain("M20 0A20 20 0 0 0")
+  expect(() => measure(fig.turn * 1.5)).toThrow(RangeError)
+  expect(() => measure(Number.NaN)).toThrow(RangeError)
+})

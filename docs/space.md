@@ -1,0 +1,113 @@
+# Draw solids
+
+`@understudy-build/figure/space` draws 3D parts as vector line work: hidden lines removed or dashed, smooth outlines, sections, hatched shade and cast shadows. It has no dependencies and returns the same `Mark` as the rest of the core, so a solid can sit beside a `Fig.Dimension` and export with `toSvg`.
+
+Covered lines are computed and left out, not painted over. Parts can pass through each other, and the drawing works on any background.
+
+## Draw a part
+
+![A flanged bushing with a quarter cut away, its section hatched](images/bushing.svg)
+
+```tsx
+import * as Fig from "@understudy-build/figure/react"
+import * as space from "@understudy-build/figure/space"
+
+const bushing = space.lathe(
+  [
+    [14, 0],
+    [44, 0],
+    [44, 12],
+    [26, 12],
+    [26, 60],
+    [14, 60],
+  ],
+  { ring: true },
+)
+const open = space.cut(bushing, [{ normal: [1, 0, 0] }, { normal: [0, 1, 0] }])
+
+export function Bushing({ azimuth = Math.PI / 4 }: { azimuth?: number }) {
+  const camera = space.camera({ origin: [130, 144], azimuth, zoom: 2 })
+  const { mark, sees } = space.view(camera, [{ solid: open, shade: true }])
+  const rim: Fig.Point3 = [-26, 0, 60]
+
+  return (
+    <Fig.Figure viewBox={[0, 0, 340, 196]} label="Bushing, quarter cut away">
+      <Fig.Mark of={mark} />
+      {sees(rim) ? (
+        <Fig.Leader at={camera.project(rim)} to={[212, 38]} label="Bearing face" />
+      ) : null}
+    </Fig.Figure>
+  )
+}
+```
+
+Build solids once, outside the component. Turn the camera or move parts by calling `view` again on each frame.
+
+## Make a solid
+
+Models are right-handed with z up. Lengths are in your own unit, and the camera's `zoom` sets pixels per unit.
+
+| Call                                    | Result                                                                                               |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `box([width, length, height])`          | A box centered on the z axis, resting on z = 0                                                       |
+| `extrude(outline, { depth, holes })`    | A flat outline raised from z = 0                                                                     |
+| `lathe(profile, { steps, ring })`       | `[radius, z]` points turned about z. `ring` joins the ends of the profile, as in a washer            |
+| `sphere(radius, { steps })`             | A sphere around the origin                                                                           |
+| `tube(path, { radius, closed, steps })` | A round bar along a path of 3D points                                                                |
+| `sheet(outline, holes)`                 | One flat face with two sides, such as a pane or a floor                                              |
+| `mesh(polygons)`                        | Any planar polygons, each `{ loops: [outline, ...holes] }`. A watertight mesh may wind either way    |
+| `place(solid, { rotate, scale, at })`   | A moved copy. `rotate` takes radians about `x`, `y` and `z`, applied in that order                   |
+| `cut(solid, plane)`                     | The solid without the side `plane.normal` points to, capped by a section face that is always hatched |
+| `cut(solid, [plane, plane])`            | The solid without the corner in front of every plane, for a quarter section                          |
+| `seam(one, other)`                      | The lines where two solids cross, to draw as `wires`                                                 |
+
+`pose(options)` turns the options of `place` into a function for single points, so a label can follow a moving part.
+
+Edges sharper than `crease` radians (default `0.6`) are drawn, and gentler ones count as a smooth surface with an outline that follows the view. Pass a smaller `crease` to `lathe`, `extrude` or `mesh` to keep a shallow edge.
+
+## Set up the camera
+
+```ts
+import * as space from "@understudy-build/figure/space"
+
+const isometric = space.camera({ origin: [400, 260] })
+const lens = space.camera({
+  origin: [400, 260],
+  target: [0, 0, 30],
+  azimuth: -0.6,
+  elevation: 0.4,
+  distance: 500,
+})
+```
+
+`origin` is where `target` lands on the page. Without `distance` the projection is parallel and defaults to isometric. With it, the camera stands that many units from the target and draws perspective, and lines that reach behind the lens are clipped.
+
+`camera.project(point)` gives the page position of any 3D point. Pass it to `Fig.Point`, `Fig.Leader`, `Fig.Dimension` or `Fig.Text`.
+
+## Style parts
+
+`view(camera, parts, { light })` takes solids and wires together. Every solid can cover every other part.
+
+| Solid option | Effect                                                                                          |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `tone`       | `"ink"`, `"muted"` or `"accent"`                                                                |
+| `hidden`     | Draw covered edges as dashed lines                                                              |
+| `shade`      | `true` hatches sides that face away from the light and any shadow. `"cast"` hatches only shadow |
+| `pitch`      | Distance between hatch lines in model units (default `5`)                                       |
+| `edges`      | `false` leaves only hatching                                                                    |
+| `phantom`    | Dash-dot outline that covers nothing, for a housing or a second position                        |
+| `attrs`      | SVG attributes for the part's group                                                             |
+
+A wire part is `{ wires: [[point, point, ...], ...] }` and accepts `dashed`, `tone`, `hidden` and `attrs`. Use it for axes, paths and cutting planes.
+
+`light` is the direction toward the light. By default it comes from over the viewer's left shoulder and follows the camera. Set it when shadows should stay still.
+
+`view` also returns `sees(point)`, which is `false` once a face covers that point. Use it to fade a callout when its target turns away.
+
+Line weights follow drafting practice (sections heaviest, then outlines, edges and hatching) and scale with the theme's `weight`.
+
+## Keep it fast
+
+Cost grows with the number of edges and hatch lines. In the [studies](../stories/Studies.stories.ts), a gear train with 111 teeth takes about 17 ms per frame and a cut-away turbofan about 30 ms on an Apple M1 Max. Lower `steps`, widen `pitch`, or leave `shade` off for small parts first.
+
+Wrong input throws a `RangeError`: coordinates that are not finite, outlines without area, and sizes that are not positive.

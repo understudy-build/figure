@@ -1,0 +1,35 @@
+.sheet {
+  max-width: 1320px;
+}
+.sheet ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 26px 20px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sheet a {
+  color: inherit;
+  text-decoration: none;
+}
+.sheet a:hover,
+.sheet a:focus-visible {
+  color: var(--accent);
+}
+.sheet a:focus-visible figure,
+.sheet a:hover figure {
+  border-color: var(--accent);
+}
+.sheet a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+.sheet figure {
+  color: var(--pen);
+  margin-bottom: 10px;
+}
+.sheet a > span {
+  color: var(--muted);
+  margin-right: 6px;
+}
