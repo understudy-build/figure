@@ -17,4 +17,5 @@ export {
 } from "./space/solid.ts"
 export { seam } from "./space/seam.ts"
 export { view, type View, type Part, type Body, type Wire } from "./space/view.ts"
+export { surface, type Surface } from "./space/surface.ts"
 export type { Point, Point3 } from "./geometry.ts"

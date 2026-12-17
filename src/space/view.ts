@@ -3,8 +3,9 @@ import { path } from "../marks.ts"
 import { group, type Attributes, type Mark } from "../svg.ts"
 import type { Tone } from "../theme.ts"
 import { sun, type Camera } from "./camera.ts"
-import { covers, type Interval } from "./cover.ts"
+import { covers, outside, type Interval } from "./cover.ts"
 import type { Face, Solid } from "./solid.ts"
+import type { Surface } from "./surface.ts"
 import { trace } from "./trace.ts"
 import { add, cross, dot, minus, mix, span, times, unit } from "./vector.ts"
 
@@ -29,7 +30,7 @@ export type Wire = Style & {
   wires: readonly (readonly Point3[])[]
   dashed?: boolean
 }
-export type Part = Body | Wire
+export type Part = Body | Wire | Surface
 
 export type View = {
   readonly mark: Mark
@@ -168,26 +169,6 @@ function below(from: number, to: number, limit: number): Interval[] {
   return [from < limit ? [0, t] : [t, 1]]
 }
 
-/** The parts of 0 to 1 outside sorted intervals, ignoring slivers too small to see. */
-function outside(intervals: readonly Interval[], gap: number): Interval[] {
-  if (!intervals.length) return [[0, 1]]
-  const out: Interval[] = []
-  let at = 0
-  const keep = (from: number, to: number) => {
-    // Drop short lines before closing short gaps, or a short hidden line would reappear.
-    if (to - from <= gap) return
-    const last = out.at(-1)
-    if (last && from - last[1] < gap) last[1] = to
-    else out.push([from, to])
-  }
-  for (const [from, to] of intervals) {
-    keep(at, from)
-    at = Math.max(at, to)
-  }
-  keep(at, 1)
-  return out
-}
-
 /**
  * Draw parts as one camera sees them. Lines behind a face are removed or dashed, never painted
  * over, so the drawing works on any background.
@@ -216,7 +197,7 @@ export function view(
   const lamp = shaded ? sun(toLight) : undefined
   const lit = lamp && covers(bodies, { camera: lamp, tolerance: tolerance * 4 })
 
-  function draw(part: Part, index: number): Mark {
+  function draw(part: Body | Wire, index: number): Mark {
     const strokes = new Map<Line, number[]>()
     function ink(line: Line, [ax, ay]: Point3, [bx, by]: Point3, [from, to]: Interval) {
       let list = strokes.get(line)
@@ -356,7 +337,11 @@ export function view(
     )
   }
   return {
-    mark: group(parts.map(draw)),
+    mark: group(
+      parts.map((part, index) =>
+        "draw" in part ? part.draw({ camera, eye, tolerance }) : draw(part, index),
+      ),
+    ),
     sees(point) {
       if (camera.clearance(point) <= 0) return false
       const [x, y, w] = camera.see(point)

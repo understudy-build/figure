@@ -4,7 +4,7 @@ import type { Solid } from "./solid.ts"
 import { split, type Loop } from "./split.ts"
 import { cross, dot, minus, unit } from "./vector.ts"
 
-type Cover = {
+export type Cover = {
   xs: Float64Array
   ys: Float64Array
   /** Where each loop ends in xs and ys. */
@@ -52,7 +52,7 @@ function pieces(loops: readonly Loop[], depth = 0): (readonly Loop[])[] {
 }
 
 /** Fit a plane through projected points with Newell's sums. */
-function fit(loops: readonly Loop[]): Pick<Cover, "a" | "b" | "c"> | undefined {
+export function fit(loops: readonly Loop[]): Pick<Cover, "a" | "b" | "c"> | undefined {
   let nx = 0,
     ny = 0,
     nz = 0,
@@ -108,6 +108,28 @@ function cover(loops: readonly Loop[], plane: Pick<Cover, "a" | "b" | "c">): Cov
 export type Covers = {
   /** The parts of a segment that some face hides, as sorted fractions of its drawn length. */
   readonly hidden: (a: Point3, b: Point3) => Interval[]
+  /** Every face whose bounds meet a box on the page. */
+  readonly within: (box: Cover["box"]) => Cover[]
+}
+
+/** The parts of 0 to 1 outside sorted intervals, ignoring slivers too small to see. */
+export function outside(intervals: readonly Interval[], gap: number): Interval[] {
+  if (!intervals.length) return [[0, 1]]
+  const out: Interval[] = []
+  let at = 0
+  const keep = (from: number, to: number) => {
+    // Drop short lines before closing short gaps, or a short hidden line would reappear.
+    if (to - from <= gap) return
+    const last = out.at(-1)
+    if (last && from - last[1] < gap) last[1] = to
+    else out.push([from, to])
+  }
+  for (const [from, to] of intervals) {
+    keep(at, from)
+    at = Math.max(at, to)
+  }
+  keep(at, 1)
+  return out
 }
 
 /** Index every face that can hide something, as seen by one camera. */
@@ -191,6 +213,20 @@ export function covers(
     return false
   }
   return {
+    within(box) {
+      const found: Cover[] = []
+      if (!faces.length) return found
+      stamp++
+      visit(box, (list) => {
+        for (const face of list) {
+          if (face.stamp === stamp) continue
+          face.stamp = stamp
+          const [x0, y0, x1, y1] = face.box
+          if (x0 <= box[2] && x1 >= box[0] && y0 <= box[3] && y1 >= box[1]) found.push(face)
+        }
+      })
+      return found
+    },
     hidden(a, b) {
       const out: Interval[] = []
       if (!faces.length || Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9) return out

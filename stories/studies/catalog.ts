@@ -1,5 +1,6 @@
 import type { Film } from "../animation/player"
 import { Bezel } from "./Bezel"
+import { Chronometer } from "./Chronometer"
 import { Convolution } from "./Convolution"
 import { Escapement } from "./Escapement"
 import type { Experiment } from "./experiment"
@@ -340,6 +341,22 @@ export const studies = {
     caption:
       "Draw it, dimension it, change the numbers and then switch it on. The dimensions read the geometry, so they can never disagree with it.",
     Scene: Matrix,
+  },
+  MarineChronometer: {
+    ...solid,
+    number: "39",
+    title: "Marine chronometer",
+    seconds: 16,
+    poster: 0.55,
+    chapters: [
+      ["Closed", 0],
+      ["Lid up", 0.06],
+      ["At sea", 0.36],
+      ["Stowed", 0.84],
+    ],
+    caption:
+      "The dial, its numerals and the hands are flat drawings engraved on the bowl. Gimbals keep the dial near level while the box rolls, and the bezel hides the far rim from a low eye.",
+    Scene: Chronometer,
   },
 } satisfies Record<string, Study>
 
