@@ -61,6 +61,8 @@ Models are right-handed with z up. Lengths are in your own unit, and the camera'
 | `cut(solid, [plane, plane])`            | The solid without the corner in front of every plane, for a quarter section                          |
 | `seam(one, other)`                      | The lines where two solids cross, to draw as `wires`                                                 |
 
+`extrude` and `lathe` also take a [curve](curves.md) for the outline, the holes or the profile, so fillets and arcs need no hand-placed points.
+
 `pose(options)` turns the options of `place` into a function for single points, so a label can follow a moving part.
 
 Edges sharper than `crease` radians (default `0.6`) are drawn, and gentler ones count as a smooth surface with an outline that follows the view. Pass a smaller `crease` to `lathe`, `extrude` or `mesh` to keep a shallow edge.

@@ -1,4 +1,5 @@
 import * as annotations from "../annotation.ts"
+import type { Curve } from "../curve.ts"
 import type { Point } from "../geometry.ts"
 import * as marks from "../marks.ts"
 import { scale as makeScale, type Scale } from "../scale.ts"
@@ -21,7 +22,7 @@ export type FigureProps<T> = { theme?: Theme } & (
 export type PointProps = Style & { at: Point; radius?: number; open?: boolean }
 export type ArrowProps = Style & { from: Point; to: Point }
 export type GuideProps = ArrowProps & { dashed?: boolean }
-export type PathProps = Style & { d: string }
+export type PathProps = Style & { d: string | Curve }
 export type TextProps<T> = Style & { at: Point; children?: T }
 export type ScaleProps = Style & Scale
 export type DimensionProps = ArrowProps & { label: string; offset?: number }
@@ -90,7 +91,7 @@ export function guide(props: GuideProps): Mark {
   return marks.guide(props.from, { ...props, attrs: attributes(props) })
 }
 export function arrow(props: ArrowProps): Mark {
-  return marks.path(marks.arrowData(props.from, props.to), attributes(props))
+  return marks.stroke(marks.arrowData(props.from, props.to), attributes(props))
 }
 export function path(props: PathProps): Mark {
   return marks.path(props.d, attributes(props))

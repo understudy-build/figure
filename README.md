@@ -131,6 +131,32 @@ export function Assembly({ azimuth }: { azimuth: number }) {
 
 The pin passes through the block, so its buried part is dashed. Nothing is painted over: covered lines are computed, and the drawing works on any background. The [guide to solids](docs/space.md) covers sections, perspective, shadows and callouts.
 
+## Draw curves
+
+```tsx
+import { curve, offset } from "@understudy-build/figure"
+import * as Fig from "@understudy-build/figure/react"
+
+const plate = curve(
+  [
+    [-60, -40],
+    [60, -40],
+    [60, 40],
+    [-60, 40],
+  ],
+  { fillet: 12 },
+)
+
+export const Plate = () => (
+  <Fig.Figure viewBox={[-80, -60, 160, 120]} label="Plate">
+    <Fig.Path d={plate} />
+    <Fig.Path d={offset(plate, -6)} tone="muted" />
+  </Fig.Figure>
+)
+```
+
+A curve is lines and circular arcs: rounded corners, arcs through a point or about a center, offsets and copies repeated around a center. `Fig.Path` draws it with exact SVG arcs, and `space.extrude` and `space.lathe` take it as an outline or profile. The [guide to curves](docs/curves.md) covers fillets, smooth corners, offsets and errors.
+
 ## Theme drawings
 
 ```tsx
@@ -165,6 +191,7 @@ Inside a figure, `tone` (`"ink"`, `"muted"`, or `"accent"`) selects a palette co
 | A circular magnified inset               | `Fig.Detail`                                                |
 | A 3D part or any core `Mark`             | `Fig.Mark`                                                  |
 | A custom shape or transform              | `Fig.Path`, native `<circle>`, `<g>`, or other SVG elements |
+| A shape of lines and arcs                | [`curve`](docs/curves.md), `circle`, then `Fig.Path`        |
 
 - `Fig.Scale` draws `steps + 1` ticks for `kind="linear"` (including both endpoints) and `steps` ticks for `kind="radial"` (closing at tick 0). Defaults: `major` `5`, `majorLength` `14`, `minorLength` `5`.
 - `Fig.polar(center, { angle, radius, aspect })` measures `angle` clockwise in radians from the positive x-axis (`Fig.turn / 4` is a quarter turn); `aspect` scales the vertical radius (default `1`).

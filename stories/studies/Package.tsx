@@ -1,3 +1,4 @@
+import { curve } from "@understudy-build/figure"
 import * as Fig from "@understudy-build/figure/react"
 import * as space from "@understudy-build/figure/space"
 
@@ -7,21 +8,15 @@ import { Heading, Label } from "./sheet"
 
 type V = Fig.Point3
 const slab = (size: V, at: V) => space.place(space.box(size), { at })
-const round = (width: number, length: number, radius: number): Fig.Point[] =>
-  (
+const round = (width: number, length: number, radius: number) =>
+  curve(
     [
-      [1, 1],
-      [-1, 1],
-      [-1, -1],
-      [1, -1],
-    ] as const
-  ).flatMap(([x, y], corner) =>
-    Array.from({ length: 6 }, (_, i) =>
-      Fig.polar([x * (width / 2 - radius), y * (length / 2 - radius)], {
-        angle: ((corner + i / 5) * Fig.turn) / 4,
-        radius,
-      }),
-    ),
+      [width / 2, length / 2],
+      [-width / 2, length / 2],
+      [-width / 2, -length / 2],
+      [width / 2, -length / 2],
+    ],
+    { fillet: radius },
   )
 const grid = (nx: number, ny: number, pitch: number): Fig.Point[] =>
   Array.from({ length: nx * ny }, (_, i) => [

@@ -9,6 +9,18 @@ export {
   type ViewBox,
 } from "./svg.ts"
 export { polar, projection, turn, type Point, type Point3 } from "./geometry.ts"
+export {
+  curve,
+  circle,
+  offset,
+  move,
+  mirror,
+  repeat,
+  points,
+  type Curve,
+  type Segment,
+  type Step,
+} from "./curve.ts"
 export { point, guide, arrow, path, text } from "./marks.ts"
 export { dimension, angle, leader, detail } from "./annotation.ts"
 export { scale, type Scale } from "./scale.ts"

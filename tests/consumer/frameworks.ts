@@ -50,3 +50,7 @@ createElement(Fig.Mark, { of: fig.point(at) })
 createElement(Fig.Angle, { at, from: 0, to: 1, radius: 8, label: "57°" })
 // @ts-expect-error an angle needs a label
 createElement(Fig.Angle, { at, from: 0, to: 1, radius: 8 })
+
+createElement(Fig.Path, { d: fig.circle(5, { at }) })
+// @ts-expect-error a path takes SVG path data or a curve
+createElement(Fig.Path, { d: [at, at] })

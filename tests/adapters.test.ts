@@ -14,18 +14,26 @@ import {
   Angle as ReactAngle,
   Figure as ReactFigure,
   Mark as ReactMark,
+  Path as ReactPath,
 } from "../src/adapters/react.ts"
 import {
   Angle as SolidAngle,
   Figure as SolidFigure,
   Mark as SolidMark,
+  Path as SolidPath,
 } from "../src/adapters/solid.ts"
 import {
   Angle as SvelteAngle,
   Figure as SvelteFigure,
   Mark as SvelteMark,
+  Path as SveltePath,
 } from "../src/adapters/svelte.ts"
-import { Angle as VueAngle, Figure as VueFigure, Mark as VueMark } from "../src/adapters/vue.ts"
+import {
+  Angle as VueAngle,
+  Figure as VueFigure,
+  Mark as VueMark,
+  Path as VuePath,
+} from "../src/adapters/vue.ts"
 import * as fig from "../src/index.ts"
 
 const drawing = fig.drawing(
@@ -104,5 +112,18 @@ for (const [name, render] of Object.entries(places)) {
     expect(placed).not.toContain("<svg")
     expect(measured).toContain("M18 10A8 8 0 0 1")
     expect(measured).toContain("57°")
+  })
+}
+
+const ring = { d: fig.circle(8, { at: [10, 10] }), tone: "accent" } as const
+const curves = {
+  React: () => renderToStaticMarkup(createElement(ReactPath, ring)),
+  Solid: () => solid(() => SolidPath(ring)),
+  Svelte: () => svelte(SveltePath, { props: ring }).body,
+  Vue: () => vue(h(VuePath, ring)),
+}
+for (const [name, render] of Object.entries(curves)) {
+  it(name + " draws a curve as exact arcs", async () => {
+    expect(await render()).toContain('d="M18 10A8 8 0 0 1 2 10A8 8 0 0 1 18 10Z"')
   })
 }
