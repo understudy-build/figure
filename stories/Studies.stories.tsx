@@ -28,6 +28,7 @@ export const TransferOrbit = film(studies.TransferOrbit)
 export const FresnelLens = film(studies.FresnelLens)
 export const PhasedArray = film(studies.PhasedArray)
 export const StatusLamp = film(studies.StatusLamp)
+export const MarineChronometer = film(studies.MarineChronometer)
 
 export const TwoSilhouettes = experiment(experiments.TwoSilhouettes)
 export const MoireDial = experiment(experiments.MoireDial)

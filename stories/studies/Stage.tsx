@@ -1,10 +1,10 @@
-import { curve } from "@understudy-build/figure"
+import * as fig from "@understudy-build/figure"
 import * as Fig from "@understudy-build/figure/react"
 import * as space from "@understudy-build/figure/space"
 
 import { line } from "../animation/drawing"
 import type { Turn } from "../animation/player"
-import { degrees, hoop, lerp, wave } from "./parts"
+import { degrees, lerp, wave } from "./parts"
 import { Heading, Label, Note, Readout } from "./sheet"
 
 type V = Fig.Point3
@@ -15,7 +15,7 @@ const w = 110,
   l = 69,
   top = 5
 const slab = space.extrude(
-  curve(
+  fig.curve(
     [
       [w, l],
       [-w, l],
@@ -26,57 +26,50 @@ const slab = space.extrude(
   ),
   { depth: top },
 )
-const flat = (points: readonly Fig.Point[]): V[] => points.map(([x, y]): V => [x, y, top])
-const rect = (x: number, y: number, width: number, height: number) =>
-  flat([
-    [x, y],
-    [x + width, y],
-    [x + width, y + height],
-    [x, y + height],
-    [x, y],
-  ])
-// Lines of text, long and short, in two panes.
-const writing = Array.from({ length: 13 }, (_, i) => {
-  const y = 44 - i * 8
-  const length = [46, 62, 34, 0, 58, 40, 66, 28, 0, 52, 60, 22, 44][i]!
-  const indent = [0, 6, 6, 0, 0, 6, 12, 6, 0, 0, 6, 6, 0][i]!
-  return length
-    ? [
-        flat([
-          [-58 + indent, y],
-          [-58 + indent + length, y],
-        ]),
-      ]
-    : []
-}).flat()
-const sidebar = Array.from({ length: 7 }, (_, i) =>
-  flat([
-    [-102, 40 - i * 11],
-    [-102 + [24, 30, 18, 27, 21, 30, 15][i]!, 40 - i * 11],
-  ]),
-)
+// The window's chrome, lines of text in two panes, and a chart, drawn on top of the slab.
+const writing = [
+  [46, 0],
+  [62, 6],
+  [34, 6],
+  [0, 0],
+  [58, 0],
+  [40, 6],
+  [66, 12],
+  [28, 6],
+  [0, 0],
+  [52, 0],
+  [60, 6],
+  [22, 6],
+  [44, 0],
+]
+  .flatMap(([length, indent], i) => (length ? [`M${indent! - 58} ${i * 8 - 44}h${length}`] : []))
+  .join("")
+const sidebar = [24, 30, 18, 27, 21, 30, 15].map((length, i) => `M-102 ${i * 11 - 40}h${length}`)
 const samples = Array.from({ length: 40 }, (_, i): Fig.Point => {
   const t = i / 39
-  return [34 + t * 66, -34 + 22 * Math.sin(t * 9) * Math.exp(-2.4 * t) + 14 * t]
+  return [34 + t * 66, 34 - 22 * Math.sin(t * 9) * Math.exp(-2.4 * t) - 14 * t]
 })
-const chrome = [
-  flat([
-    [-w, 54],
-    [w, 54],
-  ]),
-  flat([
-    [-70, 54],
-    [-70, -l],
-  ]),
-  flat([
-    [24, 54],
-    [24, -l],
-  ]),
-  ...[0, 1, 2].map((i) =>
-    hoop(2, { height: top, steps: 14 }).map(([x, y, z]): V => [x - 102 + i * 8, y + 61.5, z]),
-  ),
-]
-const chart = [flat(samples), rect(34, 4, 30, 38), rect(70, 4, 30, 38)]
+const window = space.surface(
+  [
+    fig.group(
+      [
+        fig.path(`M${-w} -54H${w}M-70 -54V${l}M24 -54V${l}`),
+        ...[0, 1, 2].map((i) =>
+          fig.point([i * 8 - 102, -61.5], { radius: 2, open: true, attrs: { fill: "none" } }),
+        ),
+      ],
+      { opacity: 0.6 },
+    ),
+    fig.path(writing + sidebar.join(""), { opacity: 0.8 }),
+    fig.group([fig.path(line(samples)), fig.path("M34 -42h30v38h-30zM70 -42h30v38h-30z")], {
+      tone: "accent",
+    }),
+  ],
+  {
+    at: [0, 0, top],
+    attrs: { "stroke-width": 0.9 },
+  },
+)
 const floor = Array.from({ length: 33 }, (_, i) => (i - 16) * 24).flatMap((v): V[][] => [
   [
     [v, -384, 0],
@@ -150,12 +143,6 @@ export function Stage({ progress, turn }: { progress: number; turn: Turn }) {
     zoom: 1.5,
   })
   const at = camera.project
-  const window: space.Part[] = [
-    { solid: slab, shade: "cast", pitch: 3.4 },
-    { wires: chrome, attrs: { opacity: 0.6 } },
-    { wires: [...writing, ...sidebar], attrs: { opacity: 0.8 } },
-    { wires: chart, tone: "accent" },
-  ]
   const body = space.place(space.box([20, 14, 26]), {
     axes: [film.right, film.up, film.out],
     at: eye,
@@ -163,7 +150,8 @@ export function Stage({ progress, turn }: { progress: number; turn: Turn }) {
   const { mark } = space.view(
     camera,
     [
-      ...window,
+      { solid: slab, shade: "cast", pitch: 3.4 },
+      window,
       { wires: floor, attrs: { opacity: 0.14 } },
       { solid: body, tone: "accent", shade: true, pitch: 3 },
       { wires: [gate, ...gate.slice(1).map((point) => [eye, point])], tone: "accent" },
@@ -175,16 +163,18 @@ export function Stage({ progress, turn }: { progress: number; turn: Turn }) {
       { wires: [frame], tone: "accent", dashed: true },
       { wires: [path], dashed: true },
       { wires: [[eye, pose.target]], dashed: true, attrs: { opacity: 0.6 } },
-      {
-        wires: [
-          hoop(96, { height: top + 0.2 }),
-          hoop(52, { height: top + 0.2 }),
-          hoop(16, { height: 150 }),
-          hoop(10, { height: 150 }),
-        ].map((circle) => circle.map(([x, y, z]): V => [x + 8, y, z])),
-        dashed: true,
-        attrs: { opacity: 0.8 },
-      },
+      // The pool on the window, and the lamp above it.
+      ...[top, 150].map((height) =>
+        space.surface(
+          (height === top ? [96, 52] : [16, 10]).map((radius) =>
+            fig.point([8, 0], { radius, open: true, attrs: { fill: "none" } }),
+          ),
+          {
+            at: [0, 0, height],
+            attrs: { opacity: 0.8, "stroke-width": 0.9, "stroke-dasharray": "3 5" },
+          },
+        ),
+      ),
       {
         wires: [
           [
@@ -200,9 +190,7 @@ export function Stage({ progress, turn }: { progress: number; turn: Turn }) {
   )
   const through = space.view(film, [
     { solid: slab },
-    { wires: chrome, attrs: { opacity: 0.6 } },
-    { wires: [...writing, ...sidebar], attrs: { opacity: 0.8 } },
-    { wires: chart, tone: "accent" },
+    window,
     { wires: floor, attrs: { opacity: 0.2 } },
   ])
   const lane = { x: 112, width: 538 }

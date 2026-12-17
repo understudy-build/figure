@@ -21,6 +21,7 @@ const studies = [
   ["fresnel-lens", "Fresnel lens", "Raise"],
   ["phased-array", "Phased array", "Right"],
   ["status-lamp", "Status lamp", "Adjust"],
+  ["marine-chronometer", "Marine chronometer", "At sea"],
 ] as const
 const interactive = ["two-silhouettes", "moire-dial", "ordinal-ruler", "possible-paths"]
 const open = async (page: Page, id: string) => {

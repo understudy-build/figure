@@ -88,7 +88,7 @@ const lens = space.camera({
 
 ## Style parts
 
-`view(camera, parts, { light })` takes solids and wires together. Every solid can cover every other part.
+`view(camera, parts, { light })` takes solids, wires and [surfaces](#draw-on-a-part) together. Every solid can cover every other part.
 
 | Solid option | Effect                                                                                          |
 | ------------ | ----------------------------------------------------------------------------------------------- |
@@ -107,6 +107,42 @@ A wire part is `{ wires: [[point, point, ...], ...] }` and accepts `dashed`, `to
 `view` also returns `sees(point)`, which is `false` once a face covers that point. Use it to fade a callout when its target turns away.
 
 Line weights follow drafting practice (sections heaviest, then outlines, edges and hatching) and scale with the theme's `weight`.
+
+## Draw on a part
+
+`surface(marks, options)` puts flat marks on a plane in space: a dial engraved on a plate, a label on a lid, a dimension that turns with the part. Any core mark works, including `scale`, `text`, `dimension`, `angle`, `leader` and groups with transforms.
+
+```ts
+import { scale, text } from "@understudy-build/figure"
+import * as space from "@understudy-build/figure/space"
+
+const plate = space.lathe(
+  [
+    [0, 0],
+    [60, 0],
+    [60, 12],
+    [0, 12],
+  ],
+  { steps: 96 },
+)
+const dial = [
+  scale({ kind: "radial", center: [0, 0], radius: 44, steps: 60 }),
+  text("12", { at: [0, -32] }),
+]
+
+const { mark } = space.view(space.camera({ distance: 400 }), [
+  { solid: plate },
+  space.surface(dial, { at: [0, 0, 12], rotate: { z: 0.3 }, tone: "accent" }),
+])
+```
+
+The marks lie on the plane z = 0 of the pose (`at`, `rotate`, `axes`, `scale`, as in `place`), one mark unit to one model unit. `tone` and `attrs` style them together. Their y axis points down the plane's y, so they read the right way round from the side the plane's z axis points to.
+
+- Lines and curves are projected as geometry, so a circle near the lens becomes a true perspective ellipse. Strokes keep the weight the mark asks for on the page, as in drafting.
+- Solids hide marks the way they hide wires. A mark on the face of a solid shows from the front and hides from behind. Dashes run on along a curve.
+- A fill keeps exactly the part that no solid covers.
+- Text stays real `<text>`, selectable and themed. It follows the plane at its anchor, exactly without perspective. A label shows only while all of its box is in view, estimated from its font size and length, so it never shows through a solid. Seen from behind, it turns to keep reading left to right.
+- Clip paths, masks and any tag other than `g`, `path`, `line`, `circle` and `text` throw a `TypeError`, since they cannot be placed on a plane.
 
 ## Keep it fast
 
