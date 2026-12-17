@@ -96,7 +96,7 @@ const plug = space.place(
   along,
 )
 
-/** One row of twisted blades as open sheets, with a hub ring. */
+/** One row of twisted, cambered blades, each lofted through ribs from hub to tip. */
 function row({
   blades,
   hub,
@@ -114,25 +114,24 @@ function row({
   twist: readonly [number, number]
   spans?: number
 }) {
-  const sheets = Array.from({ length: blades }, (_, b) => {
-    const angle = (b / blades) * Fig.turn
-    const rib = (k: number): [V, V] => {
-      const r = lerp(hub, tip, k / spans)
-      const lean = lerp(twist[0], twist[1], k / spans)
-      const half = (chord / 2) * lerp(0.8, 1.1, k / spans)
-      const end = (side: number): V => {
-        const around = angle + (side * half * Math.sin(lean)) / r
-        return [station + side * half * Math.cos(lean), r * Math.cos(around), r * Math.sin(around)]
-      }
-      return [end(-1), end(1)]
-    }
-    return Array.from({ length: spans }, (__, k): space.Polygon[] => {
-      const [a, b1] = rib(k),
-        [c, d] = rib(k + 1)
-      return [{ loops: [[a, b1, d]] }, { loops: [[a, d, c]] }]
-    }).flat()
-  }).flat()
-  return space.mesh(sheets, { crease: 1.2 })
+  const ribs = Array.from({ length: spans + 1 }, (_, k): V[] => {
+    const r = lerp(hub, tip, k / spans)
+    const lean = lerp(twist[0], twist[1], k / spans)
+    const half = (chord / 2) * lerp(0.8, 1.1, k / spans)
+    return [-1, -0.5, 0, 0.5, 1].map((side): V => {
+      const camber = half * 0.12 * (1 - side * side)
+      const around = (side * half * Math.sin(lean) + camber * Math.cos(lean)) / r
+      return [
+        station + side * half * Math.cos(lean) - camber * Math.sin(lean),
+        r * Math.cos(around),
+        r * Math.sin(around),
+      ]
+    })
+  })
+  const blade = space.loft(ribs, { open: true })
+  return Array.from({ length: blades }, (_, b) =>
+    space.place(blade, { rotate: { x: (b / blades) * Fig.turn } }),
+  )
 }
 const disc = (radius: number, from: number, to: number) =>
   space.place(
@@ -248,7 +247,15 @@ const ruler: V[][] = [
     [x, 0, -144],
   ]),
 ]
-const spin = (solid: space.Solid, angle: number) => space.place(solid, { rotate: { x: angle } })
+const spin = (
+  blades: readonly space.Solid[],
+  angle: number,
+  style: Omit<space.Body, "solid"> = {},
+) =>
+  blades.map((solid): space.Part => ({
+    ...style,
+    solid: space.place(solid, { rotate: { x: angle } }),
+  }))
 
 export function Turbofan({ progress, turn }: { progress: number; turn: Turn }) {
   const low = progress * (Fig.turn / 18) * 8
@@ -264,18 +271,20 @@ export function Turbofan({ progress, turn }: { progress: number; turn: Turn }) {
     [
       { solid: nacelle, shade: true, pitch: 5 },
       { solid: cowl, shade: true, pitch: 4.4 },
-      { solid: spin(fan, low), tone: "accent" },
+      ...spin(fan, low, { tone: "accent" }),
       { solid: spinner, shade: true, pitch: 4 },
       { solid: shaft, shade: true, pitch: 4 },
-      ...spool.flatMap(({ blades, disc: hub }): space.Part[] => [
-        { solid: spin(blades, high) },
-        { solid: hub, shade: true, pitch: 4 },
-      ]),
+      ...spool.flatMap(({ blades, disc: hub }) =>
+        spin(blades, high).concat({ solid: hub, shade: true, pitch: 4 }),
+      ),
       ...burners.map((solid): space.Part => ({ solid })),
-      ...turbine.flatMap(({ blades, disc: hub }, i): space.Part[] => [
-        { solid: spin(blades, i ? low : high), ...(i && { tone: "accent" as const }) },
-        { solid: hub, shade: true, pitch: 4 },
-      ]),
+      ...turbine.flatMap(({ blades, disc: hub }, i) =>
+        spin(blades, i ? low : high, i ? { tone: "accent" } : {}).concat({
+          solid: hub,
+          shade: true,
+          pitch: 4,
+        }),
+      ),
       { solid: plug, shade: true, pitch: 4 },
       {
         wires: [

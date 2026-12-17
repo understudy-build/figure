@@ -51,21 +51,71 @@ Models are right-handed with z up. Lengths are in your own unit, and the camera'
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `box([width, length, height])`          | A box centered on the z axis, resting on z = 0                                                       |
 | `extrude(outline, { depth, holes })`    | A flat outline raised from z = 0                                                                     |
+| `extrude(outline, { depth, rim })`      | The same with rounded or beveled top and bottom edges: `rim: { round: 4 }` or `rim: { bevel: 2 }`    |
 | `lathe(profile, { steps, ring })`       | `[radius, z]` points turned about z. `ring` joins the ends of the profile, as in a washer            |
 | `sphere(radius, { steps })`             | A sphere around the origin                                                                           |
 | `tube(path, { radius, closed, steps })` | A round bar along a path of 3D points                                                                |
+| `sweep(profile, { path, closed })`      | A flat profile carried along a path without twisting, with mitered corners. Capped unless `closed`   |
+| `loft(sections)`                        | A solid blended through 3D loops with the same number of points. The end loops must be flat          |
+| `loft(lines, { open: true })`           | A surface with no thickness through 3D lines, such as a thin blade                                   |
 | `sheet(outline, holes)`                 | One flat face with two sides, such as a pane or a floor                                              |
 | `mesh(polygons)`                        | Any planar polygons, each `{ loops: [outline, ...holes] }`. A watertight mesh may wind either way    |
 | `place(solid, { rotate, scale, at })`   | A moved copy. `rotate` takes radians about `x`, `y` and `z`, applied in that order                   |
 | `cut(solid, plane)`                     | The solid without the side `plane.normal` points to, capped by a section face that is always hatched |
 | `cut(solid, [plane, plane])`            | The solid without the corner in front of every plane, for a quarter section                          |
+| `join(a, b)`                            | One solid with the volume of both                                                                    |
+| `carve(solid, tool)`                    | The solid without the tool's volume, as a drill or a mill leaves it                                  |
+| `overlap(a, b)`                         | The volume both solids share                                                                         |
 | `seam(one, other)`                      | The lines where two solids cross, to draw as `wires`                                                 |
 
-`extrude` and `lathe` also take a [curve](curves.md) for the outline, the holes or the profile, so fillets and arcs need no hand-placed points.
+`extrude`, `lathe` and `sweep` also take a [curve](curves.md) for the outline, the holes or the profile, so fillets and arcs need no hand-placed points.
 
 `pose(options)` turns the options of `place` into a function for single points, so a label can follow a moving part.
 
-Edges sharper than `crease` radians (default `0.6`) are drawn, and gentler ones count as a smooth surface with an outline that follows the view. Pass a smaller `crease` to `lathe`, `extrude` or `mesh` to keep a shallow edge.
+Edges sharper than `crease` radians (default `0.6`) are drawn, and gentler ones count as a smooth surface with an outline that follows the view. Pass a smaller `crease` to `lathe`, `extrude` or `mesh` to keep a shallow edge. `cut`, `join`, `carve` and `overlap` keep the creases of the parts they are given.
+
+## Join and carve
+
+![A block with two counterbored holes that cross a drilled gallery, cut through their axes](images/manifold.svg)
+
+```ts
+import * as space from "@understudy-build/figure/space"
+
+const drill = (depth: number) =>
+  space.lathe(
+    [
+      [0, -2],
+      [10, -2],
+      [10, 6],
+      [5, 6],
+      [5, depth],
+      [0, depth + 3],
+    ],
+    { steps: 40 },
+  )
+const down = { rotate: { x: Math.PI } } as const
+const block = space.extrude(
+  [
+    [-60, -30],
+    [60, -30],
+    [60, 30],
+    [-60, 30],
+  ],
+  { depth: 50, rim: { round: 4 } },
+)
+const drilled = [
+  space.place(drill(40), { ...down, at: [-25, 0, 50] }),
+  space.place(drill(40), { ...down, at: [25, 0, 50] }),
+  space.place(drill(90), { rotate: { y: Math.PI / 2 }, at: [-60, 0, 20] }),
+].reduce(space.carve, block)
+const open = space.cut(drilled, { normal: [0, -1, 0], offset: 0.2 })
+```
+
+`join`, `carve` and `overlap` take two closed solids and return one. The result draws like any other solid: smooth surfaces stay smooth, a drilled rod keeps its outline and gains only the edge where the hole breaks through, and flat pieces of one face draw no line between them. Faces that touch or lie in one plane are expected, so a boss can stand on a plate and a hole can end exactly on a face.
+
+Section faces stay hatched, so `cut` and `carve` give the same part in either order. A surface with no thickness, such as `sheet` or an open `loft`, has no inside, and passing one throws a `RangeError`.
+
+Build parts once at module load. A 64-sided rod drilled through another takes about 7 ms on an Apple M1 Max, and each carve costs more as the part gains faces.
 
 ## Set up the camera
 
@@ -148,4 +198,4 @@ The marks lie on the plane z = 0 of the pose (`at`, `rotate`, `axes`, `scale`, a
 
 Cost grows with the number of edges and hatch lines. In the [studies](../stories/Studies.stories.ts), a gear train with 111 teeth takes about 17 ms per frame and a cut-away turbofan about 30 ms on an Apple M1 Max. Lower `steps`, widen `pitch`, or leave `shade` off for small parts first.
 
-Wrong input throws a `RangeError`: coordinates that are not finite, outlines without area, and sizes that are not positive.
+Wrong input throws a `RangeError`: coordinates that are not finite, outlines without area, sizes that are not positive, a rim that does not fit its outline, lofted sections of different lengths and open surfaces passed to `join`, `carve` or `overlap`.

@@ -3,7 +3,6 @@ export {
   mesh,
   extrude,
   lathe,
-  tube,
   box,
   sphere,
   sheet,
@@ -16,6 +15,10 @@ export {
   type Pose,
 } from "./space/solid.ts"
 export { seam } from "./space/seam.ts"
+export { sweep, tube } from "./space/sweep.ts"
+export { loft } from "./space/loft.ts"
+export type { Rim } from "./space/rim.ts"
+export { join, carve, overlap } from "./space/combine.ts"
 export { view, type View, type Part, type Body, type Wire } from "./space/view.ts"
 export { surface, type Surface } from "./space/surface.ts"
 export type { Point, Point3 } from "./geometry.ts"

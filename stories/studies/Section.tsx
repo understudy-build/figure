@@ -73,7 +73,8 @@ const handle = space.extrude(
   ],
   { depth: 6, holes: [ring(7, { steps: 20 })] },
 )
-const collar = space.seam(body, bonnet)
+// One casting, so the collar where they meet is an edge like any other.
+const housing = space.join(body, bonnet)
 
 // The elevation shows material, so only its sections keep their hatching.
 const flat = (part: space.Part): space.Part =>
@@ -85,8 +86,7 @@ export function Section({ progress, turn }: { progress: number; turn: Turn }) {
   const plane: space.Plane = { normal: [0, -1, 0], offset: sweep }
   const slice = (solid: space.Solid) => space.cut(solid, plane)
   const parts: space.Part[] = [
-    { solid: slice(body), shade: true, pitch: 4.5 },
-    { solid: slice(bonnet), shade: true, pitch: 4.5 },
+    { solid: slice(housing), shade: true, pitch: 4.5 },
     {
       solid: slice(space.place(ball, { rotate: { y: Fig.turn / 4, z: open } })),
       shade: true,
@@ -99,7 +99,6 @@ export function Section({ progress, turn }: { progress: number; turn: Turn }) {
       shade: true,
       pitch: 4.5,
     },
-    { wires: collar.filter((wire) => wire.every(([, y]) => -y < sweep)) },
   ]
   const camera = space.camera({
     origin: [300, 300],

@@ -10,6 +10,7 @@ import { Geneva } from "./Geneva"
 import { Hopf } from "./Hopf"
 import { Joint } from "./Joint"
 import { Linkage } from "./Linkage"
+import { Manifold } from "./Manifold"
 import { Matrix } from "./Matrix"
 import { Moire } from "./Moire"
 import { Package } from "./Package"
@@ -357,6 +358,22 @@ export const studies = {
     caption:
       "The dial, its numerals and the hands are flat drawings engraved on the bowl. Gimbals keep the dial near level while the box rolls, and the bezel hides the far rim from a low eye.",
     Scene: Chronometer,
+  },
+  HydraulicManifold: {
+    ...solid,
+    cycle: true,
+    number: "40",
+    title: "Hydraulic manifold, sectioned",
+    seconds: 12,
+    poster: 0.42,
+    chapters: [
+      ["Drilled block", 0],
+      ["Cutting", 0.18],
+      ["Through the axes", 0.42],
+    ],
+    caption:
+      "Six drillings carved from one rounded block, then cut through their axes. Hidden lines trace the passages until the plane opens them and shows where they break into each other.",
+    Scene: Manifold,
   },
 } satisfies Record<string, Study>
 

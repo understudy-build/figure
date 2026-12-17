@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 
-import { toSvg, turn, type Point, type Point3 } from "../src/index.ts"
+import {
+  circle,
+  curve,
+  points as sample,
+  toSvg,
+  turn,
+  type Point,
+  type Point3,
+} from "../src/index.ts"
 import * as space from "../src/space.ts"
 import { covers } from "../src/space/cover.ts"
 import { cross, dot, minus, mix, times, add, unit } from "../src/space/vector.ts"
@@ -12,6 +20,22 @@ function strokes(svg: string, weight: number): number {
     ),
   )
   return path?.[1]?.match(/L/g)?.length ?? 0
+}
+/** The total length of the lines drawn at one weight. */
+function drawn(svg: string, weight: number): number {
+  const path = svg.match(
+    new RegExp(
+      `<path d="([^"]*)" stroke-width="calc\\(var\\(--fig-weight, 1\\) \\* ${weight}px\\)"`,
+    ),
+  )
+  let length = 0,
+    at: number[] = []
+  for (const [, command, x, y] of path?.[1]?.matchAll(/([ML])(-?[\d.]+) (-?[\d.]+)/g) ?? []) {
+    const next = [Number(x), Number(y)]
+    if (command === "L") length += Math.hypot(next[0]! - at[0]!, next[1]! - at[1]!)
+    at = next
+  }
+  return length
 }
 const outline = 1.3,
   crease = 0.75,
@@ -162,6 +186,17 @@ describe("hidden lines", () => {
       expect(covered).toBeGreaterThan(700)
     })
 })
+
+/** How far a drawing extends along a direction. */
+function reach(ends: readonly Point[], [x, y]: Point): number {
+  return Math.max(...ends.map(([u, v]) => u * x + v * y))
+}
+
+const folds = ({ edges }: space.Solid) => edges.filter((edge) => edge.crease).length
+
+function travel(path: readonly Point3[]): number {
+  return path.slice(1).reduce((sum, to, i) => sum + Math.hypot(...minus(to, path[i]!)), 0)
+}
 
 function volume({ points, faces }: space.Solid): number {
   let sum = 0
@@ -384,5 +419,345 @@ describe("solids", () => {
     expect(same.faces.some((face) => face.section)).toBe(false)
     expect(space.cut(cube, { normal: [0, 0, 1], offset: -1 }).faces).toHaveLength(0)
     expect(space.cut(cube, { normal: [0, 0, 1], offset: 0 }).faces).toHaveLength(0)
+  })
+})
+
+/** An independent answer: count the faces a ray from the point crosses. */
+function contains({ points, faces }: space.Solid, point: Point3): boolean {
+  const ray = unit([0.3127, 0.5413, 0.7801])
+  let odd = false
+  for (const { loops, normal } of faces) {
+    const slope = dot(normal, ray)
+    if (Math.abs(slope) < 1e-12) continue
+    const t = dot(normal, minus(points[loops[0]![0]!]!, point)) / slope
+    if (t <= 0) continue
+    const hit = add(point, times(ray, t))
+    let winding = 0
+    for (const loop of loops)
+      loop.forEach((index, i) => {
+        const a = minus(points[loop.at(i - 1)!]!, hit),
+          b = minus(points[index]!, hit)
+        winding += Math.atan2(dot(normal, cross(a, b)), dot(a, b))
+      })
+    if (Math.abs(winding) > Math.PI) odd = !odd
+  }
+  return odd
+}
+
+const rod = (radius: number, length: number) =>
+  space.lathe(
+    [
+      [0, 0],
+      [radius, 0],
+      [radius, length],
+      [0, length],
+    ],
+    { steps: 24 },
+  )
+const draw = (solid: space.Solid, camera = space.camera()) =>
+  toSvg(space.view(camera, [{ solid }]).mark)
+const lone = (solid: space.Solid) => solid.edges.filter((edge) => edge.faces.length % 2).length
+
+describe("joining and carving", () => {
+  const shapes = [
+    (next: () => number) => space.box([10 + 30 * next(), 10 + 30 * next(), 10 + 30 * next()]),
+    (next: () => number) => rod(5 + 15 * next(), 10 + 40 * next()),
+    (next: () => number) => space.sphere(8 + 16 * next(), { steps: 16 }),
+  ]
+  const posed = (next: () => number) =>
+    space.place(shapes[Math.floor(next() * 3)]!(next), {
+      rotate: { x: next() * turn, y: next() * turn, z: next() * turn },
+      at: [next() * 30 - 15, next() * 30 - 15, next() * 30 - 15],
+    })
+  // Flush and coincident placements: shared faces, a face inside another, the same solid twice.
+  const block = space.box([20, 20, 20])
+  const flush: [string, space.Solid, space.Solid][] = [
+    ["the same box", block, block],
+    ["boxes face to face", block, space.place(block, { at: [20, 0, 0] })],
+    ["boxes sharing part of a face", block, space.place(block, { at: [12, 7, 0] })],
+    ["a box sharing its top", block, space.place(space.box([8, 8, 6]), { at: [0, 0, 14] })],
+    ["a boss on a box", block, space.place(rod(5, 9), { at: [0, 0, 20] })],
+    ["a hole ending on a face", block, space.place(rod(5, 12), { at: [3, -2, 8] })],
+    [
+      "a rod along an edge",
+      block,
+      space.place(rod(4, 30), { rotate: { y: turn / 4 }, at: [-15, 10, 20] }),
+    ],
+    [
+      "a box standing on an edge",
+      block,
+      space.place(block, { rotate: { z: turn / 8 }, at: [0, 0, 20] }),
+    ],
+    [
+      "a rod touching a box face along a line",
+      rod(10, 20),
+      space.place(block, { at: [-20, 0, 0] }),
+    ],
+    ["a box corner on a rod axis", rod(10, 20), space.place(block, { at: [-10, -10, 0] })],
+  ]
+  // On a grid of 5 and turned by quarters, shapes share faces, edges, corners and tangent lines.
+  const snapped = (next: () => number) => {
+    const size = () => 10 * (1 + Math.floor(next() * 3))
+    const shape = [
+      () => space.box([size(), size(), size()]),
+      () => rod(10, 20),
+      () => space.sphere(10, { steps: 16 }),
+    ][Math.floor(next() * 3)]!()
+    const step = () => Math.floor(next() * 4) * 5 - 10
+    return space.place(shape, {
+      rotate: { x: (Math.floor(next() * 2) * turn) / 4, z: (Math.floor(next() * 4) * turn) / 4 },
+      at: [step(), step(), step()],
+    })
+  }
+  const next = random(3)
+  const pairs: [string, space.Solid, space.Solid][] = Array.from({ length: 48 }, (_, i) => {
+    const pose = i % 2 ? snapped : posed
+    return [`${i % 2 ? "snapped" : "random"} pair ${i}`, pose(next), pose(next)]
+  })
+
+  for (const [name, a, b] of [...flush, ...pairs])
+    it(`adds up volumes and agrees with ray casting for ${name}`, () => {
+      const joined = space.join(a, b),
+        shared = space.overlap(a, b),
+        carved = space.carve(a, b)
+      for (const solid of [joined, shared, carved]) {
+        expect(solid.closed).toBe(true)
+        expect(lone(solid)).toBe(0)
+      }
+      const scale = volume(a) + volume(b)
+      expect((volume(joined) + volume(shared) - volume(a) - volume(b)) / scale).toBeCloseTo(0, 6)
+      expect((volume(carved) + volume(shared) - volume(a)) / scale).toBeCloseTo(0, 6)
+      const dots = random(name.length)
+      for (let k = 0; k < 120; k++) {
+        const point: Point3 = [dots() * 70 - 35, dots() * 70 - 35, dots() * 70 - 35]
+        const inA = contains(a, point),
+          inB = contains(b, point)
+        expect(contains(joined, point)).toBe(inA || inB)
+        expect(contains(shared, point)).toBe(inA && inB)
+        expect(contains(carved, point)).toBe(inA && !inB)
+      }
+    })
+
+  it("draws the same lines for two flush boxes as for one long box", () => {
+    const half = space.box([20, 20, 20])
+    const pair = space.join(
+      space.place(half, { at: [-10, 0, 0] }),
+      space.place(half, { at: [10, 0, 0] }),
+    )
+    const whole = draw(space.box([40, 20, 20]))
+    // The seam splits some edges in two, so compare how much is drawn rather than how many lines.
+    expect(drawn(draw(pair), outline)).toBeCloseTo(drawn(whole, outline), 2)
+    expect(drawn(draw(pair), crease)).toBeCloseTo(drawn(whole, crease), 2)
+  })
+
+  it("leaves a drilled rod smooth where the hole does not show", () => {
+    const shaft = rod(20, 80)
+    const drill = space.place(rod(6, 30), { rotate: { x: -turn / 4 }, at: [0, 0, 40] })
+    const drilled = space.carve(shaft, drill)
+    const back = space.camera({ azimuth: turn / 2 + turn / 4, elevation: 0.3 })
+    expect(draw(drilled, back)).toBe(draw(shaft, back))
+    const front = space.camera({ azimuth: turn / 4, elevation: 0.3 })
+    expect(draw(drilled, front)).not.toBe(draw(shaft, front))
+  })
+
+  it("cuts and carves in either order", () => {
+    const shaft = rod(20, 80)
+    const drill = space.place(rod(6, 50), { rotate: { x: turn / 4 }, at: [0, 25, 40] })
+    const plane: space.Plane = { normal: [0, -1, 0] }
+    const first = space.cut(space.carve(shaft, drill), plane),
+      second = space.carve(space.cut(shaft, plane), drill)
+    expect(volume(first)).toBeCloseTo(volume(second), 6)
+    for (const solid of [first, second]) {
+      expect(solid.closed).toBe(true)
+      expect(solid.faces.some((face) => face.section)).toBe(true)
+    }
+  })
+
+  it("refuses an open surface", () => {
+    const pane = space.sheet([
+      [0, 0, 0],
+      [10, 0, 0],
+      [0, 10, 0],
+    ])
+    expect(() => space.join(block, pane)).toThrow(RangeError)
+    expect(() => space.carve(pane, block)).toThrow("closed solids")
+  })
+})
+
+const square = (half: number): Point[] => [
+  [-half, -half],
+  [half, -half],
+  [half, half],
+  [-half, half],
+]
+const level = (z: number, half: number) => square(half).map(([x, y]): Point3 => [x, y, z])
+
+describe("sweeps, lofts and rims", () => {
+  it("sweeps a profile along a path without twisting it", () => {
+    const straight = space.sweep(square(2), {
+      path: [
+        [0, 0, 0],
+        [0, 0, 10],
+        [0, 0, 30],
+      ],
+    })
+    expect(straight.closed).toBe(true)
+    expect(volume(straight)).toBeCloseTo(480)
+    const ring = space.sweep(square(2), {
+      path: Array.from({ length: 48 }, (_, i): Point3 => [
+        40 * Math.cos((i / 48) * turn),
+        40 * Math.sin((i / 48) * turn),
+        0,
+      ]),
+      closed: true,
+    })
+    expect(ring.closed).toBe(true)
+    expect(volume(ring) / (16 * 40 * turn)).toBeCloseTo(1, 2)
+  })
+
+  it("draws the whole outline of blocks, cones and coarse balls where they end", () => {
+    const plate = curve(
+      [
+        [-75, -48],
+        [75, -48],
+        [75, 48],
+        [-75, 48],
+      ],
+      { fillet: 8 },
+    )
+    const block = space.extrude(plate, { depth: 72, rim: { round: 5 } })
+    const cone = space.lathe(
+      [
+        [0, -34],
+        [26, -34],
+        [27, -22],
+        [20, 6],
+        [10, 30],
+        [0, 42],
+      ],
+      { steps: 36 },
+    )
+    for (let i = 0; i < 72; i++) {
+      const camera = space.camera({
+        azimuth: (i / 72) * turn,
+        elevation: [0, 0.2, 0.6, 1][i % 4]!,
+        zoom: 2,
+      })
+      for (const [solid, over, short] of [
+        [block, 0.5, 0.1],
+        [space.extrude(square(40), { depth: 50, rim: { round: 4 } }), 0.6, 0.1],
+        [cone, 3, 2],
+        [space.sphere(20, { steps: 12 }), 3, 0.1],
+      ] as const) {
+        const svg = toSvg(space.view(camera, [{ solid, shade: false }]).mark)
+        const lines = [...svg.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]): Point => [
+          Number(x),
+          Number(y),
+        ])
+        const corners = solid.points.map((point) => camera.project(point))
+        // A silhouette's perimeter is its mean reach over a full turn, so a gap shows as a shortfall.
+        let perimeter = 0
+        for (let side = 0; side < 360; side++) {
+          const x = Math.cos((side / 360) * turn),
+            y = Math.sin((side / 360) * turn)
+          const edge = reach(corners, [x, y]),
+            past = reach(lines, [x, y]) - edge
+          perimeter += (edge * turn) / 360
+          expect(past).toBeLessThan(over)
+          expect(past).toBeGreaterThan(-short)
+        }
+        expect(drawn(svg, outline) / perimeter).toBeGreaterThan(0.97)
+      }
+    }
+  })
+
+  it("keeps the creases of a solid when it is cut", () => {
+    const tube = space.tube(
+      [
+        [0, 0, -40],
+        [0, 0, 40],
+      ],
+      { radius: 10, steps: 6 },
+    )
+    const half = space.cut(tube, { normal: [0, 0, 1] })
+    // Six sides that read as one round surface, so only the two ends are drawn.
+    expect(folds(tube)).toBe(12)
+    expect(folds(half)).toBe(12)
+  })
+
+  it("keeps the profile's full width around sharp corners and out of the plane", () => {
+    const next = random(31)
+    for (let trial = 0; trial < 20; trial++) {
+      // Each leg climbs, so no corner is sharp enough for the profile to run into itself.
+      const path = Array.from({ length: 6 }, (_, i): Point3 => [next() * 60, next() * 60, i * 60])
+      const bar = space.sweep(square(2), { path })
+      expect(bar.closed).toBe(true)
+      expect(volume(bar) / (16 * travel(path))).toBeCloseTo(1, 9)
+    }
+    const border = curve([
+      [-100, -60],
+      [100, -60],
+      [100, 60],
+      [-100, 60],
+    ])
+    const frame = space.sweep(circle(5), {
+      path: sample(border).map(([x, y]): Point3 => [x, y, 0]),
+      closed: true,
+    })
+    const area = volume(space.extrude(circle(5), { depth: 1 }))
+    expect(volume(frame) / (area * 640)).toBeCloseTo(1, 9)
+    const knot = Array.from({ length: 160 }, (_, i): Point3 => {
+      const t = (i / 160) * turn
+      return [
+        40 * Math.sin(t) + 80 * Math.sin(2 * t),
+        40 * Math.cos(t) - 80 * Math.cos(2 * t),
+        -40 * Math.sin(3 * t),
+      ]
+    })
+    const tied = space.sweep(square(4), { path: knot, closed: true })
+    expect(tied.closed).toBe(true)
+    expect(volume(tied) / (64 * travel([...knot, knot[0]!]))).toBeCloseTo(1, 2)
+    expect(() =>
+      space.sweep(square(2), {
+        path: [
+          [0, 0, 0],
+          [10, 0, 0],
+          [0, 0, 0],
+        ],
+      }),
+    ).toThrow(RangeError)
+  })
+
+  it("lofts closed sections into a solid and open ones into a surface", () => {
+    const frustum = space.loft([level(0, 10), level(12, 5)])
+    expect(frustum.closed).toBe(true)
+    expect(volume(frustum)).toBeCloseTo((12 / 3) * (400 + 100 + 200))
+    const blade = space.loft(
+      [0, 1, 2].map((k) =>
+        Array.from({ length: 4 }, (_, j): Point3 => [j * 4, 20 + k * 10, j * j * k * 0.5]),
+      ),
+      { open: true },
+    )
+    expect(blade.closed).toBe(false)
+    expect(blade.edges.filter((edge) => edge.crease)).toHaveLength(10)
+    expect(() => space.loft([level(0, 10), level(5, 5).slice(1)])).toThrow("same number")
+    expect(() =>
+      space.loft([level(0, 10), level(5, 5).map(([x, y, z], i): Point3 => [x, y, z + i])]),
+    ).toThrow("flat")
+  })
+
+  it("rounds and bevels the rims of an extrusion", () => {
+    const plain = volume(space.extrude(square(20), { depth: 10 }))
+    const round = space.extrude(square(20), { depth: 10, rim: { round: 3 }, holes: [square(5)] })
+    expect(round.closed).toBe(true)
+    // Each rounded edge loses a corner of 3 by 3 less a quarter circle, along the edge's length.
+    const corner = 9 - (Math.PI * 9) / 4
+    const loss = 2 * corner * (4 * 40 + 4 * 10)
+    expect(volume(round) / (plain - 1000 - loss)).toBeCloseTo(1, 2)
+    const bevel = space.extrude(square(20), { depth: 10, rim: { bevel: 2 } })
+    // Four rings of edges around the levels, and a corner on each of three bands.
+    expect(bevel.edges.filter((edge) => edge.crease)).toHaveLength(4 * 4 + 3 * 4)
+    expect(() => space.extrude(square(20), { depth: 4, rim: { round: 3 } })).toThrow("depth")
+    expect(() => space.extrude(square(2), { depth: 10, rim: { round: 3 } })).toThrow("fit")
   })
 })
