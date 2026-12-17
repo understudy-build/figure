@@ -1,0 +1,299 @@
+.experiment {
+  container-type: inline-size;
+  background: var(--paper);
+  color: var(--ink);
+  --fig-paper: transparent;
+  --fig-ink: var(--ink);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.experiment .scrub {
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+.experiment .adjust {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.experiment output {
+  display: block;
+  text-align: left;
+  font:
+    14px/1.48 system-ui,
+    sans-serif;
+  padding: 0 20px 16px;
+}
+.experiment input {
+  margin: 0;
+  accent-color: var(--highlight);
+  height: 26px;
+}
+.experiment button {
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--rule);
+  padding: 7px 10px;
+  border-radius: 4px;
+}
+.experiment button:hover {
+  border-color: var(--highlight);
+}
+.experiment :focus-visible {
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
+}
+@container (max-width:540px) {
+  .experiment .adjust {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .experiment output {
+    padding: 0 10px 12px;
+  }
+}
+.silhouettes {
+  color-scheme: light;
+  --paper: #f0ecde;
+  --ink: #252c30;
+  --highlight: #5741b9;
+  --rule: #c5bfb1;
+}
+
+.moire {
+  color-scheme: dark;
+  --paper: #0e2021;
+  --ink: #f7ecd0;
+  --highlight: #f3be74;
+  --quiet: #bfd4ca;
+  --rule: #3b4e48;
+}
+.moire .field {
+  display: grid;
+  grid-template-columns: 63% 37%;
+  align-items: center;
+  background: radial-gradient(ellipse at 34% 50%, #1b3532, #0e2021 70%);
+  padding: 4px 10px;
+}
+
+.moire .readings {
+  padding: 0 12px;
+}
+.moire .readings p {
+  margin: 8px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: #d9dad0;
+  gap: 8px;
+}
+.moire .readings b {
+  color: #ffd590;
+  font-weight: 450;
+  font-size: 17px;
+}
+.moire .readings strong {
+  display: block;
+  color: #a8e4d3;
+  font-size: clamp(34px, 8cqw, 65px);
+  line-height: 1.15;
+  letter-spacing: -0.08em;
+}
+
+.moire hr {
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  margin: 16px 0;
+}
+.moire .legend {
+  border-left: 2px solid #f3be74;
+  padding-left: 9px;
+  color: #c7cdbc;
+  margin: 12px 0;
+}
+@container (max-width:550px) {
+  .moire .field {
+    display: block;
+  }
+  .moire .readings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 13px;
+    padding: 2px 6px 10px;
+  }
+  .moire .readings hr,
+  .moire .legend {
+    display: none;
+  }
+  .moire .readings p {
+    display: block;
+    margin: 0;
+  }
+  .moire .readings b {
+    display: block;
+  }
+  .moire .readings strong {
+    font-size: 30px;
+  }
+}
+
+.moire small {
+  color: var(--quiet);
+}
+.sheet .experiment {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  grid-template-columns: 100%;
+  place-items: center;
+}
+.sheet .silhouettes > div {
+  width: 85%;
+}
+.sheet .ruler > div {
+  width: 100%;
+}
+.sheet .paths .fabric {
+  width: 93%;
+}
+.sheet .paths .fabric,
+.sheet .moire .field {
+  background: transparent;
+}
+.sheet .moire .field {
+  display: block;
+  width: 56.25%;
+  padding: 0;
+}
+
+.ruler {
+  color-scheme: light;
+  --paper: #f8eedc;
+  --ink: #332d27;
+  --highlight: #b73526;
+  --rule: #d8bda8;
+}
+
+.ruler .key {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 23px;
+  padding: 18px 22px 0;
+}
+.ruler .key p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.ruler .key b {
+  font-size: 23px;
+  margin-left: auto;
+  font-weight: 450;
+}
+@container (max-width:500px) {
+  .ruler .key {
+    padding: 10px 12px 0;
+  }
+  .ruler .key b {
+    font-size: 16px;
+  }
+  .ruler .key p {
+    font-size: 10px;
+  }
+}
+@container (max-width:640px) {
+  .ruler .key p {
+    display: grid;
+    gap: 3px;
+  }
+  .ruler .key b {
+    margin: 0;
+  }
+  .ruler .key {
+    gap: 10px;
+  }
+}
+
+.paths {
+  --paper: #0e1525;
+  --ink: #f4f3e9;
+  --highlight: #a1f0e2;
+  --rule: #303a50;
+}
+.paths .fabric {
+  position: relative;
+  background: radial-gradient(ellipse at 50% 50%, #1b2840, #0e1525 70%);
+}
+.paths .knot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: none;
+  width: 6.2%;
+  height: 11%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+.paths button.knot:hover,
+.paths .knot:focus-visible {
+  background: #a1f0e219;
+  outline: 1px solid #a1f0e2;
+}
+.paths .knot span {
+  height: clamp(7px, 1.58cqw, 14px);
+  aspect-ratio: 1;
+  border: 1px solid #d5efef99;
+  background: #122037;
+  border-radius: 100%;
+}
+.paths .knot[data-mode="Must pass"] span {
+  background: #b3fbea;
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 4px #0e1525,
+    0 0 0 5px #b3fbea,
+    0 0 14px #b3fbea;
+}
+.paths .knot[data-mode="Must avoid"] span {
+  color: #ff997d;
+  font: 700 clamp(15px, 3cqw, 23px)/1 var(--fig-font);
+  width: 1em;
+  height: 1em;
+  display: grid;
+  place-items: center;
+  border: 1px solid #ff997d;
+  background: #31252a;
+}
+.paths .adjust {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.paths strong {
+  color: #a1f0e2;
+}
+.paths output {
+  min-height: 61px;
+}
+
+.paths .row {
+  display: flex;
+  gap: 8px;
+}
+@container (max-width:350px) {
+  .ruler .key p {
+    font-size: 9px;
+  }
+  .paths .adjust {
+    font-size: 10px;
+  }
+  .experiment .adjust button {
+    font-size: 10px;
+    padding-inline: 5px;
+  }
+}

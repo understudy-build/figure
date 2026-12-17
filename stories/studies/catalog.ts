@@ -2,6 +2,7 @@ import type { Film } from "../animation/player"
 import { Bezel } from "./Bezel"
 import { Convolution } from "./Convolution"
 import { Escapement } from "./Escapement"
+import type { Experiment } from "./experiment"
 import { Field } from "./Field"
 import { Fresnel } from "./Fresnel"
 import { Geneva } from "./Geneva"
@@ -9,12 +10,16 @@ import { Hopf } from "./Hopf"
 import { Joint } from "./Joint"
 import { Linkage } from "./Linkage"
 import { Matrix } from "./Matrix"
+import { Moire } from "./Moire"
 import { Package } from "./Package"
+import { Paths } from "./Paths"
 import { Phased } from "./Phased"
 import { Planetary } from "./Planetary"
 import { Radial } from "./Radial"
+import { Ruler } from "./Ruler"
 import { Section } from "./Section"
 import { Shadow } from "./Shadow"
+import { Silhouettes } from "./Silhouettes"
 import { Stage } from "./Stage"
 import { Strain } from "./Strain"
 import { Transfer } from "./Transfer"
@@ -337,3 +342,34 @@ export const studies = {
     Scene: Matrix,
   },
 } satisfies Record<string, Study>
+
+export const experiments = {
+  TwoSilhouettes: {
+    number: "35",
+    title: "Two silhouettes",
+    caption:
+      "How few cubes can cast both shadows? Each cube projects onto two walls at right angles. Cubes can float, so gravity places no limit on the answer.",
+    View: Silhouettes,
+  },
+  MoireDial: {
+    number: "36",
+    title: "Moiré dial",
+    caption:
+      "The sheets differ by three lines per turn. Rotate the 75-line sheet by one degree and the three bands advance 75 ÷ 3 = 25 degrees.",
+    View: Moire,
+  },
+  OrdinalRuler: {
+    number: "37",
+    title: "Ordinal ruler",
+    caption:
+      "The numbers on the ruler are ranks. The scores above it use the distances between ranks. When those distances are yours to choose, which group has the higher mean?",
+    View: Ruler,
+  },
+  PossiblePaths: {
+    number: "38",
+    title: "Possible paths",
+    caption:
+      "Every route takes twelve steps, six up and six down. The curves separate overlapping paths. Only the knots count when a rule filters the routes.",
+    View: Paths,
+  },
+} satisfies Record<string, Experiment>

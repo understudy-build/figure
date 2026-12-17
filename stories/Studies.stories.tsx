@@ -1,7 +1,8 @@
 import type { Meta } from "@storybook/html-vite"
 
 import { film, scene } from "./animation/player"
-import { studies } from "./studies/catalog"
+import { studies, experiments } from "./studies/catalog"
+import { experiment } from "./studies/experiment"
 import { Index } from "./studies/Index"
 
 export default { title: "Studies" } satisfies Meta
@@ -27,3 +28,8 @@ export const TransferOrbit = film(studies.TransferOrbit)
 export const FresnelLens = film(studies.FresnelLens)
 export const PhasedArray = film(studies.PhasedArray)
 export const StatusLamp = film(studies.StatusLamp)
+
+export const TwoSilhouettes = experiment(experiments.TwoSilhouettes)
+export const MoireDial = experiment(experiments.MoireDial)
+export const OrdinalRuler = experiment(experiments.OrdinalRuler)
+export const PossiblePaths = experiment(experiments.PossiblePaths)

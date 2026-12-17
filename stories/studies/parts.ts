@@ -1,5 +1,6 @@
 import { polar, turn, type Point, type Point3 } from "@understudy-build/figure/react"
 
+export const each = (length: number) => Array.from({ length }, (_, i) => i)
 export const degrees = turn / 360
 export const clamp = (value: number) => Math.max(0, Math.min(1, value))
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t

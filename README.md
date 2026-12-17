@@ -92,7 +92,7 @@ export function Dial({ degrees }: { degrees: number }) {
 
 ## Draw solids
 
-[![Nine animated studies: a turbofan, a radial engine, a ball valve in section, a gear train, a Hopf fibration, a camera stage, an escapement, a transfer orbit and a phased array](docs/images/studies.png)](stories/Studies.stories.ts)
+[![Nine animated studies: a turbofan, a radial engine, a ball valve in section, a gear train, a Hopf fibration, a camera stage, an escapement, a transfer orbit and a phased array](docs/images/studies.png)](stories/Studies.stories.tsx)
 
 `@understudy-build/figure/space` turns, cuts and lights 3D parts, and draws them as vector line work with hidden lines removed or dashed.
 
@@ -198,7 +198,14 @@ pnpm install --frozen-lockfile
 pnpm storybook
 ```
 
-Storybook includes twenty animated studies, interactive framework comparisons, theme sheets, and Motion-driven animation scenes (Motion is a dev dependency only).
+Open **Studies → Index Sheet** for twenty animated studies and four interactive ones. Drag across a drawing or use the slider with the arrow keys. In Possible paths, click a knot or focus it and press Space.
+
+- [Two silhouettes](stories/studies/Silhouettes.tsx) uses `projection` to show how 193 cubes can cast the same triangle and disk as 1,327 cubes.
+- [Moiré dial](stories/studies/Moire.tsx) stacks two spiral gratings on a radial `Scale`. Lift the top sheet to see where the 25× motion comes from.
+- [Ordinal ruler](stories/studies/Ruler.tsx) stretches one interval of a linear scale. The group means tie at 3× and switch order beyond it.
+- [Possible paths](stories/studies/Paths.tsx) draws 924 routes with `Path`. Cycle a knot through required, excluded and open, or try two conflicting rules.
+
+Storybook also includes interactive framework comparisons, theme sheets, and Motion-driven animation scenes (Motion is a dev dependency only).
 
 - `pnpm check`: format, lint, typecheck, unit/SSR tests, build, bundle size, and packed consumer test.
 - `pnpm build-storybook`: build the static gallery into `storybook-static/`.
