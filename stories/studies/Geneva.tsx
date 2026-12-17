@@ -1,3 +1,4 @@
+import { curve, repeat } from "@understudy-build/figure"
 import * as Fig from "@understudy-build/figure/react"
 import * as space from "@understudy-build/figure/space"
 
@@ -14,41 +15,30 @@ const rim = distance * Math.cos(half)
 const pinRadius = 7.5
 const lock = crank - pinRadius - 8
 
-// One sector of the wheel: down one side of a slot, round its end, back up, then along the arc
-// that rides on the locking disc.
-const sector = (() => {
-  const depth = distance - crank - 3
-  const points: Fig.Point[] = []
-  const w = pinRadius + 0.6
-  points.push([rim - 1, -w], [depth, -w])
-  for (let i = 1; i < 8; i++)
-    points.push(
-      Fig.polar([depth, 0], { angle: -Fig.turn / 4 - (i / 8) * (Fig.turn / 2), radius: w }),
-    )
-  points.push([depth, w], [rim - 1, w])
-  const center = Fig.polar([0, 0], { angle: half, radius: distance })
-  const reach = lock + 1
-  // Where the locking arc meets the rim.
-  const spread = Math.acos((distance ** 2 + reach ** 2 - rim ** 2) / (2 * distance * reach))
-  for (let i = 0; i <= 14; i++)
-    points.push(
-      Fig.polar(center, {
-        angle: half + Math.PI + spread - (i / 14) * 2 * spread,
-        radius: reach,
-      }),
-    )
-  return points
-})()
-const wheel = space.extrude(
-  Array.from({ length: slots }, (_, i) =>
-    sector.map(([x, y]): Fig.Point => {
-      const c = Math.cos(i * 2 * half),
-        s = Math.sin(i * 2 * half)
-      return [x * c - y * s, x * s + y * c]
-    }),
-  ).flat(),
-  { depth: 14, holes: [ring(13, { steps: 28 })] },
+const depth = distance - crank - 3
+const slot = pinRadius + 0.6
+const reach = lock + 1
+const onRim = (angle: number) => Fig.polar([0, 0], { angle, radius: rim })
+// Where the locking arc meets the rim, seen from the wheel's center.
+const meet = half - Math.acos((distance ** 2 + rim ** 2 - reach ** 2) / (2 * distance * rim))
+// One tooth: down one side of a slot, round its end, back up, then along the arc that rides on the
+// locking disc to where the next slot begins.
+const tooth = curve(
+  [
+    onRim(-meet),
+    [rim - 1, -slot],
+    [depth, -slot],
+    { to: [depth, slot], through: [depth - slot, 0] },
+    [rim - 1, slot],
+    onRim(meet),
+    { to: onRim(2 * half - meet), around: Fig.polar([0, 0], { angle: half, radius: distance }) },
+  ],
+  { open: true },
 )
+const wheel = space.extrude(repeat(tooth, { count: slots, around: [0, 0] }), {
+  depth: 14,
+  holes: [ring(13, { steps: 28 })],
+})
 // The disc is bitten away where the wheel has to pass while the pin drives it.
 const disc = (() => {
   const bite = rim + 4

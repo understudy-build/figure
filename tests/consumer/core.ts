@@ -29,3 +29,17 @@ const seen: boolean = sees([10, 10, 20])
 if (!seen || !fig.toSvg(mark).includes("<path")) throw new Error("No solid in the drawing")
 // @ts-expect-error a part is a solid or a set of wires
 space.view(space.camera(), [{ shade: true }])
+
+const plate = fig.curve(
+  [
+    [0, 0],
+    [40, 0],
+    [40, 30],
+    [0, 30],
+  ],
+  { fillet: 4 },
+)
+if (!fig.toSvg(fig.path(plate)).includes("A")) throw new Error("No arc in the curve")
+space.extrude(plate, { depth: 4, holes: [fig.circle(5, { at: [20, 15] })] })
+// @ts-expect-error a step is a point or an arc, not a number
+fig.curve([0, 1])

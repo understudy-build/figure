@@ -1,3 +1,4 @@
+import { curve } from "@understudy-build/figure"
 import * as Fig from "@understudy-build/figure/react"
 import * as space from "@understudy-build/figure/space"
 
@@ -13,17 +14,16 @@ const plus = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] +
 const w = 110,
   l = 69,
   top = 5
-const corner = (x: number, y: number, r: number, quarter: number) =>
-  Array.from({ length: 7 }, (_, i) =>
-    Fig.polar([x, y], { angle: ((quarter + i / 6) * Fig.turn) / 4, radius: r }),
-  )
 const slab = space.extrude(
-  [
-    ...corner(w - 7, l - 7, 7, 0),
-    ...corner(7 - w, l - 7, 7, 1),
-    ...corner(7 - w, 7 - l, 7, 2),
-    ...corner(w - 7, 7 - l, 7, 3),
-  ],
+  curve(
+    [
+      [w, l],
+      [-w, l],
+      [-w, -l],
+      [w, -l],
+    ],
+    { fillet: 7 },
+  ),
   { depth: top },
 )
 const flat = (points: readonly Fig.Point[]): V[] => points.map(([x, y]): V => [x, y, top])

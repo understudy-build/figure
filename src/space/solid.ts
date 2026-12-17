@@ -1,3 +1,4 @@
+import * as curves from "../curve.ts"
 import { positive, turn, type Point, type Point3 } from "../geometry.ts"
 import { split, type Loop } from "./split.ts"
 import { add, cross, dot, minus, times, unit } from "./vector.ts"
@@ -163,15 +164,18 @@ function wind(loop: readonly Point[], direction: 1 | -1): readonly Point[] {
 
 /** Raise a flat outline from z = 0. Holes go all the way through. */
 export function extrude(
-  outline: readonly Point[],
+  outline: readonly Point[] | curves.Curve,
   {
     depth,
     holes = [],
     crease,
-  }: { depth: number; holes?: readonly (readonly Point[])[]; crease?: number },
+  }: { depth: number; holes?: readonly (readonly Point[] | curves.Curve)[]; crease?: number },
 ): Solid {
   positive(depth, "depth")
-  const loops = [wind(outline, 1), ...holes.map((hole) => wind(hole, -1))]
+  const loops = [
+    wind(curves.polygon(outline), 1),
+    ...holes.map((hole) => wind(curves.polygon(hole), -1)),
+  ]
   const lift = (z: number) => loops.map((loop) => loop.map(([x, y]): Point3 => [x, y, z]))
   const top = lift(depth),
     bottom = lift(0)
@@ -189,12 +193,20 @@ export function extrude(
 
 /**
  * Turn a profile of [radius, z] points around the z axis. An open profile that starts and ends on
- * the axis makes a solid. Set ring to join its ends instead, as in a washer or a bearing race.
+ * the axis makes a solid. Set ring to join its ends instead, as in a washer or a bearing race. A
+ * closed curve is always a ring.
  */
+export function lathe(profile: curves.Curve, options?: { steps?: number; crease?: number }): Solid
 export function lathe(
   profile: readonly Point[],
+  options?: { steps?: number; ring?: boolean; crease?: number },
+): Solid
+export function lathe(
+  shape: readonly Point[] | curves.Curve,
   { steps = 64, ring = false, crease }: { steps?: number; ring?: boolean; crease?: number } = {},
 ): Solid {
+  const profile = "segments" in shape ? curves.points(shape) : shape
+  const joined = "segments" in shape ? curves.closes(shape) : ring
   if (!Number.isSafeInteger(steps) || steps < 3)
     throw new RangeError("steps must be an integer of at least 3")
   if (profile.some(([radius]) => radius < 0)) throw new RangeError("radius must not be negative")
@@ -203,8 +215,8 @@ export function lathe(
     return [radius * Math.cos(angle), radius * Math.sin(angle), z]
   }
   const bands = profile
-    .slice(ring ? 0 : 1)
-    .map((b, i): [Point, Point] => [ring ? profile.at(i - 1)! : profile[i]!, b])
+    .slice(joined ? 0 : 1)
+    .map((b, i): [Point, Point] => [joined ? profile.at(i - 1)! : profile[i]!, b])
   return mesh(
     bands.flatMap(([a, b]) =>
       Array.from({ length: steps }, (_, i) => ({

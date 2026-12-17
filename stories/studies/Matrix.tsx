@@ -1,3 +1,4 @@
+import { curve } from "@understudy-build/figure"
 import * as Fig from "@understudy-build/figure/react"
 
 import { phase } from "../animation/drawing"
@@ -21,25 +22,6 @@ const states = [
   ["Idle", "idle"],
 ] as const
 
-/** Corners that ease into the sides, so curvature has no jump where the straight begins. */
-function squircle(half: number, radius: number) {
-  const reach = Math.min(half, radius * 1.528)
-  const pull = reach * 0.18
-  const side = [1, 0, -1, 0] as const
-  const corners = side.map((dx, i) => {
-    const dy = side[(i + 3) % 4]!
-    // Walk along (dx, dy), then turn right around the corner ahead.
-    const put = (ahead: number, inward: number) =>
-      `${center[0] + dx * ahead - dy * inward} ${center[1] + dy * ahead + dx * inward}`
-    const edge = -half
-    return (
-      `${i ? "L" : "M"}${put(half - reach, edge)}` +
-      `C${put(half - pull, edge)} ${put(half, edge + pull)} ${put(half, edge + reach)}`
-    )
-  })
-  return corners.join("") + "Z"
-}
-
 export function Matrix({ progress }: { progress: number }) {
   const draw = phase(progress, [0.01, 0.14])
   const measure = phase(progress, [0.12, 0.26])
@@ -50,6 +32,8 @@ export function Matrix({ progress }: { progress: number }) {
   const dot = lerp(1.5, 1.12, phase(progress, [0.44, 0.54]))
   const light = phase(progress, [0.56, 0.64])
   const half = (size * scale) / 2
+  // A smooth corner runs 1.528 radii along each side. While the lamp shrinks, hold it to the side.
+  const corner = Math.min(radius * scale, half / 1.528)
   const inset = ((cells - 1) * pitch * scale) / 2
   const pad = inset + (dot * scale) / 2 + 15
   const beat = clamp((progress - 0.6) / 0.4) * states.length
@@ -59,7 +43,7 @@ export function Matrix({ progress }: { progress: number }) {
   const [x, y] = center
   const shown = measure * (1 - light)
   const style = { strokeWidth: 0.7, attrs: { "font-size": 10 } }
-  const seen = { pathLength: 1, strokeDasharray: "1 1", strokeDashoffset: 1 - draw }
+  const seen = { pathLength: 1, "stroke-dasharray": "1 1", "stroke-dashoffset": 1 - draw }
   return (
     <>
       <defs>
@@ -93,12 +77,22 @@ export function Matrix({ progress }: { progress: number }) {
           opacity={0.25 * draw}
         />
       </g>
-      <path
-        d={squircle(half, radius * scale)}
+      <Fig.Path
+        d={curve(
+          [
+            [x - half, y - half],
+            [x + half, y - half],
+            [x + half, y + half],
+            [x - half, y + half],
+          ],
+          { fillet: corner, smooth: true },
+        )}
         strokeWidth={1.5}
         fill="currentColor"
-        fillOpacity={0.05 * light}
-        {...(draw < 1 ? seen : {})}
+        attrs={{
+          "fill-opacity": 0.05 * light,
+          ...(draw < 1 ? seen : {}),
+        }}
       />
       <rect
         x={x - pad}

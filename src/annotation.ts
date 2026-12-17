@@ -1,5 +1,5 @@
 import { coordinates, polar, positive, turn, type Point } from "./geometry.ts"
-import { arrow, guide, path, point, text } from "./marks.ts"
+import { arrow, guide, stroke, point, text } from "./marks.ts"
 import { element, group, type Attributes, type Mark } from "./svg.ts"
 
 /** Offset is signed along the local normal. Labels stay upright on reversed spans. */
@@ -81,7 +81,7 @@ export function angle(
       guide(center, { to: at(from, radius + 5) }),
       guide(center, { to: at(to, radius + 5) }),
       ...(side
-        ? [path("M" + coordinates(at(from)) + arc + wings(from, side) + wings(to, -side))]
+        ? [stroke("M" + coordinates(at(from)) + arc + wings(from, side) + wings(to, -side))]
         : []),
       text(label, {
         at: at(from + sweep / 2),
@@ -105,7 +105,7 @@ export function leader(
   const elbow = to[0] - side * Math.min(18, Math.abs(to[0] - at[0]) / 2)
   return group(
     [
-      path("M" + coordinates(at) + "L" + coordinates([elbow, to[1]]) + "H" + to[0]),
+      stroke("M" + coordinates(at) + "L" + coordinates([elbow, to[1]]) + "H" + to[0]),
       point(at, { radius: 2 }),
       text(label, {
         at: [to[0] + side * 6, to[1]],

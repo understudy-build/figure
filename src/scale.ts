@@ -1,5 +1,5 @@
 import { coordinates, polar, positive, turn, type Point } from "./geometry.ts"
-import { path } from "./marks.ts"
+import { stroke } from "./marks.ts"
 import { group, type Attributes, type Mark } from "./svg.ts"
 
 export type Scale = {
@@ -44,7 +44,7 @@ export function scale(options: Scale): Mark {
       "M" + coordinates(tick(0)) + "L" + coordinates(tick(large ? majorLength : minorLength)),
     )
   }
-  const marks = [path(long.join(""))]
-  if (short.length) marks.push(path(short.join(""), { opacity: 0.55 }))
+  const marks = [stroke(long.join(""))]
+  if (short.length) marks.push(stroke(short.join(""), { opacity: 0.55 }))
   return group(marks, attrs)
 }

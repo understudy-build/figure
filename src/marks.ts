@@ -1,3 +1,4 @@
+import { commands, type Curve } from "./curve.ts"
 import { coordinates, positive, type Point } from "./geometry.ts"
 import { element, type Attributes, type Mark } from "./svg.ts"
 
@@ -34,7 +35,12 @@ export function guide(
   })
 }
 
-export function path(d: string, attrs?: Attributes): Mark {
+export function path(d: string | Curve, attrs?: Attributes): Mark {
+  return stroke(typeof d === "string" ? d : commands(d), attrs)
+}
+
+/** A path from data alone, so marks that never draw a curve leave curves out of the bundle. */
+export function stroke(d: string, attrs?: Attributes): Mark {
   return element("path", { attrs: { d, ...attrs } })
 }
 
@@ -57,7 +63,7 @@ export function text(
 }
 
 export function arrow(from: Point, to: Point): Mark {
-  return path(arrowData(from, to))
+  return stroke(arrowData(from, to))
 }
 
 export function arrowData(from: Point, to: Point): string {
