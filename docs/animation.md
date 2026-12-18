@@ -120,6 +120,22 @@ export function Turntable() {
 
 Covered lines depend on the view, so a 3D drawing has to be drawn again for each frame; rotating the finished SVG cannot reveal what was hidden. Build solids once, outside the component, and see [Keep it fast](space.md#keep-it-fast) for what a frame costs.
 
+## Hold the frame still
+
+A `viewBox` measured on every tick follows the drawing, so the picture shakes. Measure a few moments once, outside the component, and use that frame for every tick.
+
+```ts
+import { frame, turn } from "@understudy-build/figure"
+import * as space from "@understudy-build/figure/space"
+
+const part = space.box([120, 40, 20])
+const at = (azimuth: number) =>
+  space.view(space.camera({ azimuth, zoom: 1.6 }), [{ solid: part, shade: true }]).mark
+
+const viewBox = frame([0, 1, 2, 3, 4, 5, 6, 7].map((step) => at((step / 8) * turn)))
+// [-113, -99, 226, 172]: 226 wide for the bar seen side on, 172 tall for the bar seen end on
+```
+
 ## Without a framework
 
 ```ts
