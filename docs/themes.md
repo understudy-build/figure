@@ -28,14 +28,16 @@ export function Echo() {
 
 `Fig.ThemeProvider` adds no wrapper DOM element; nested providers inherit omitted fields from their parent. Inside a figure, `tone` (`"ink"`, `"muted"`, or `"accent"`) sets `currentColor`. An explicit `stroke` (for lines) or `fill` (for solid points and text) overrides the tone for that property, and `tone="ink"` resets back to the primary color inside a colored group.
 
-| Preset      | Background    | Ink      | Accent   |
-| ----------- | ------------- | -------- | -------- |
-| `paper`     | Warm gray     | Charcoal | Violet   |
-| `ink`       | Near black    | Ivory    | Lavender |
-| `blueprint` | Prussian blue | White    | Yellow   |
-| `graphite`  | Off-white     | Gray     | Black    |
-| `technical` | White         | Black    | Red      |
-| `terminal`  | Dark green    | Green    | Lime     |
+| Preset      | Background    | Ink      | Accent   | Also changes                         |
+| ----------- | ------------- | -------- | -------- | ------------------------------------ |
+| `paper`     | Warm gray     | Charcoal | Violet   |                                      |
+| `ink`       | Near black    | Ivory    | Lavender |                                      |
+| `blueprint` | Prussian blue | White    | Yellow   | Line weight `1.2`                    |
+| `graphite`  | Off-white     | Gray     | Black    | Line weight `0.85`, Georgia at 14 px |
+| `technical` | White         | Black    | Red      | Arial, halo `4`                      |
+| `terminal`  | Dark green    | Green    | Lime     | Line weight `1.25`                   |
+
+Every preset sets all nine fields, with `ui-monospace` at 13 px, line weight `1` and halo `5` unless the last column says otherwise.
 
 ## Inherit site styles
 

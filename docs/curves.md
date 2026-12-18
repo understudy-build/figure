@@ -110,5 +110,5 @@ A curve stores each arc by its end point and its bulge: the tangent of a quarter
 
 ## Errors
 
-- `RangeError`: coordinates or sizes that are not finite, a fillet larger than its corner allows, an offset that collapses, an arc `through` three points in a line, and an arc `around` a center its ends are not equally far from.
-- `TypeError`: an open curve passed as an outline to `extrude`, a smooth fillet next to an arc, and a curve passed to `repeat` that is already closed.
+- `RangeError`: coordinates or sizes that are not finite, a fillet larger than its corner allows, an offset that collapses, an arc `through` three points in a line, an arc `around` a center its ends are not equally far from, and a `repeat` with a `count` below 2.
+- `TypeError`: an open curve passed as an outline to `extrude`, a fillet at either end of an open curve, a smooth fillet next to an arc, `smooth` on a curve without a fillet, and a curve passed to `repeat` that is already closed.

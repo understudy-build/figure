@@ -47,30 +47,34 @@ Build solids once, outside the component. Turn the camera or move parts by calli
 
 Models are right-handed with z up. Lengths are in your own unit, and the camera's `zoom` sets pixels per unit.
 
-| Call                                    | Result                                                                                               |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `box([width, length, height])`          | A box centered on the z axis, resting on z = 0                                                       |
-| `extrude(outline, { depth, holes })`    | A flat outline raised from z = 0                                                                     |
-| `extrude(outline, { depth, rim })`      | The same with rounded or beveled top and bottom edges: `rim: { round: 4 }` or `rim: { bevel: 2 }`    |
-| `lathe(profile, { steps, ring })`       | `[radius, z]` points turned about z. `ring` joins the ends of the profile, as in a washer            |
-| `sphere(radius, { steps })`             | A sphere around the origin                                                                           |
-| `tube(path, { radius, closed, steps })` | A round bar along a path of 3D points                                                                |
-| `sweep(profile, { path, closed })`      | A flat profile carried along a path without twisting, with mitered corners. Capped unless `closed`   |
-| `loft(sections)`                        | A solid blended through 3D loops with the same number of points. The end loops must be flat          |
-| `loft(lines, { open: true })`           | A surface with no thickness through 3D lines, such as a thin blade                                   |
-| `sheet(outline, holes)`                 | One flat face with two sides, such as a pane or a floor                                              |
-| `mesh(polygons)`                        | Any planar polygons, each `{ loops: [outline, ...holes] }`. A watertight mesh may wind either way    |
-| `place(solid, { rotate, scale, at })`   | A moved copy. `rotate` takes radians about `x`, `y` and `z`, applied in that order                   |
-| `cut(solid, plane)`                     | The solid without the side `plane.normal` points to, capped by a section face that is always hatched |
-| `cut(solid, [plane, plane])`            | The solid without the corner in front of every plane, for a quarter section                          |
-| `join(a, b)`                            | One solid with the volume of both                                                                    |
-| `carve(solid, tool)`                    | The solid without the tool's volume, as a drill or a mill leaves it                                  |
-| `overlap(a, b)`                         | The volume both solids share                                                                         |
-| `seam(one, other)`                      | The lines where two solids cross, to draw as `wires`                                                 |
+| Call                                    | Result                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `box([width, length, height])`          | A box centered on the z axis, resting on z = 0                                                          |
+| `extrude(outline, { depth, holes })`    | A flat outline raised from z = 0                                                                        |
+| `extrude(outline, { depth, rim })`      | The same with rounded or beveled top and bottom edges: `rim: { round: 4 }` or `rim: { bevel: 2 }`       |
+| `lathe(profile, { steps, ring })`       | `[radius, z]` points turned about z in 64 `steps`. `ring` joins the ends of the profile, as in a washer |
+| `sphere(radius, { steps })`             | A sphere around the origin, with 64 `steps` around                                                      |
+| `tube(path, { radius, closed, steps })` | A round bar along a path of 3D points, with 12 `steps` around                                           |
+| `sweep(profile, { path, closed })`      | A flat profile carried along a path without twisting, with mitered corners. Capped unless `closed`      |
+| `loft(sections)`                        | A solid blended through 3D loops with the same number of points. The end loops must be flat             |
+| `loft(lines, { open: true })`           | A surface with no thickness through 3D lines, such as a thin blade                                      |
+| `sheet(outline, holes)`                 | One flat face with two sides, such as a pane or a floor                                                 |
+| `mesh(polygons)`                        | Any planar polygons, each `{ loops: [outline, ...holes] }`. A watertight mesh may wind either way       |
 
 `extrude`, `lathe` and `sweep` also take a [curve](curves.md) for the outline, the holes or the profile, so fillets and arcs need no hand-placed points.
 
-`pose(options)` turns the options of `place` into a function for single points, so a label can follow a moving part.
+These take a solid and return a new one:
+
+| Call                                  | Result                                                                                               |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `place(solid, { rotate, scale, at })` | A moved copy. `rotate` takes radians about `x`, `y` and `z`, applied in that order                   |
+| `cut(solid, plane)`                   | The solid without the side `plane.normal` points to, capped by a section face that is always hatched |
+| `cut(solid, [plane, plane])`          | The solid without the corner in front of every plane, for a quarter section                          |
+| `join(a, b)`                          | One solid with the volume of both                                                                    |
+| `carve(solid, tool)`                  | The solid without the tool's volume, as a drill or a mill leaves it                                  |
+| `overlap(a, b)`                       | The volume both solids share                                                                         |
+
+A plane is `{ normal, offset }`, and `offset` moves it along its normal from the origin (default `0`). `pose(options)` turns the options of `place` into a function for single points, so a label can follow a moving part.
 
 Edges sharper than `crease` radians (default `0.6`) are drawn, and gentler ones count as a smooth surface with an outline that follows the view. Pass a smaller `crease` to `lathe`, `extrude` or `mesh` to keep a shallow edge. `cut`, `join`, `carve` and `overlap` keep the creases of the parts they are given.
 
@@ -134,6 +138,16 @@ const lens = space.camera({
 
 `origin` is where `target` lands on the page. Without `distance` the projection is parallel and defaults to isometric. With it, the camera stands that many units from the target and draws perspective, and lines that reach behind the lens are clipped.
 
+| Option      | Default       | Sets                                                              |
+| ----------- | ------------- | ----------------------------------------------------------------- |
+| `origin`    | `[0, 0]`      | The page position of `target`                                     |
+| `target`    | `[0, 0, 0]`   | The model point the camera looks at                               |
+| `azimuth`   | `Math.PI / 4` | Radians about z. At `0` the camera stands on the positive x axis  |
+| `elevation` | About `0.615` | Radians above the ground plane. `Math.PI / 2` looks straight down |
+| `roll`      | `0`           | Radians the camera turns about its own line of sight              |
+| `zoom`      | `1`           | Pixels per model unit                                             |
+| `distance`  | `Infinity`    | Units from the eye to `target`. A finite value adds perspective   |
+
 `camera.project(point)` gives the page position of any 3D point. Pass it to `Fig.Point`, `Fig.Leader`, `Fig.Dimension` or `Fig.Text`.
 
 ## Style parts
@@ -154,6 +168,8 @@ const lens = space.camera({
 
 A wire part is `{ wires: [[point, point, ...], ...] }` and accepts `dashed`, `tone`, `hidden`, `weight` and `attrs`. Use it for axes, paths and cutting planes.
 
+Two solids that pass through each other hide each other's lines but draw no line where they cross. `seam(one, other)` returns those lines as wires: add `{ wires: space.seam(block, pin) }` to the parts, or `join` the solids into one.
+
 `light` is the direction toward the light. By default it comes from over the viewer's left shoulder and follows the camera. Set it when shadows should stay still.
 
 `view` also returns `sees(point)`, which is `false` once a face covers that point. Use it to fade a callout when its target turns away.
@@ -165,11 +181,16 @@ Line weights follow drafting practice (sections heaviest, then outlines, edges a
 ![One pawn shaded four ways: slanted lines, crossed lines, dots and rings that follow its form](images/hands.svg)
 
 ```ts
+import * as space from "@understudy-build/figure/space"
+
+const plinth = space.place(space.box([92, 92, 6]), { at: [0, 0, -6] })
+const knob = space.place(space.sphere(26), { at: [0, 0, 26] })
+
 const { mark } = space.view(
-  camera,
+  space.camera({ origin: [170, 118], azimuth: -1.2, elevation: 0.4 }),
   [
     { solid: plinth, shade: true, hatch: "dot", pitch: 3.4 },
-    { solid: pawn, shade: true, hatch: "contour", pitch: 3.4, weight: 1.15 },
+    { solid: knob, shade: true, hatch: "contour", pitch: 3.4, weight: 1.15 },
   ],
   { fade: 0.6 },
 )
@@ -224,8 +245,11 @@ The marks lie on the plane z = 0 of the pose (`at`, `rotate`, `axes`, `scale`, a
 
 ## Keep it fast
 
-Cost grows with the number of edges and hatch lines. In the [studies](../stories/Studies.stories.ts), a gear train with 111 teeth takes about 14 ms per frame and a cut-away turbofan about 28 ms on an Apple M1 Max. Lower `steps`, widen `pitch`, or leave `shade` off for small parts first.
+Cost grows with the number of faces and hatch lines. In the [studies](../stories/Studies.stories.tsx), a gear train with 111 teeth takes about 14 ms per frame and a cut-away turbofan about 28 ms in Node on an Apple M1 Max. A frame at 60 per second has 16.7 ms, and the browser spends part of it laying out and painting the SVG. Lower `steps`, widen `pitch`, or leave `shade` off for small parts first.
 
-Shade costs more than edges, and some hands cost more than others. The pawn above on its plinth takes 1.2 ms with edges alone, 2.9 ms with `"line"`, 3.5 ms with `"contour"`, 4.6 ms with `"cross"` and 5.8 ms with `"dot"`. `fade` adds no time, but it splits each line kind into up to twelve paths, and the markup of that scene grows by a third with shade and by two thirds without.
+A shaded frame takes 2.5 to 4.6 times as long as edges alone, depending on the hand. One pawn above on its plinth takes 1.0 ms with edges alone, 2.5 ms with `"line"`, 2.8 ms with `"contour"`, 3.8 ms with `"cross"` and 4.6 ms with `"dot"`. `fade` adds under a tenth to those times, but it splits each line kind into up to twelve paths, and the markup of that scene grows by a third with shade and by two thirds without.
 
-Wrong input throws a `RangeError`: coordinates that are not finite, outlines without area, sizes that are not positive, a rim that does not fit its outline, lofted sections of different lengths and open surfaces passed to `join`, `carve` or `overlap`.
+## Errors
+
+- `RangeError`: coordinates that are not finite, outlines without area, sizes that are not positive, a `fade` outside `0` to `1`, a rim that does not fit its outline, lofted sections of different lengths, and open surfaces passed to `join`, `carve` or `overlap`.
+- `TypeError`: an open [curve](curves.md) passed as an outline, and marks a [surface](#draw-on-a-part) cannot place on a plane.

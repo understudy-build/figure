@@ -129,7 +129,7 @@ export function Assembly({ azimuth }: { azimuth: number }) {
 }
 ```
 
-The pin passes through the block, so its buried part is dashed. Nothing is painted over: covered lines are computed, and the drawing works on any background. The [guide to solids](docs/space.md) covers sections, perspective, shadows and callouts.
+The pin passes through the block, so its buried part is dashed. Nothing is painted over: covered lines are computed, and the drawing works on any background. The [guide to solids](docs/space.md) covers sections, drilled and joined parts, perspective, shading styles, marks drawn on a part and callouts.
 
 ## Draw curves
 
@@ -181,6 +181,25 @@ export function Bearings() {
 
 Inside a figure, `tone` (`"ink"`, `"muted"`, or `"accent"`) selects a palette color via `currentColor`; an explicit `stroke` or `fill` takes precedence. See [themes and SVG export](docs/themes.md) for the six built-in presets, CSS tokens, and precedence rules.
 
+## Export an SVG file
+
+```ts
+import { dimension, drawing, scale, toSvg } from "@understudy-build/figure"
+import { paper } from "@understudy-build/figure/themes"
+
+const ruler = drawing({ viewBox: [0, 0, 560, 130], label: "Delay of 48 ms" }, [
+  scale({ kind: "linear", from: [40, 90], length: 480, steps: 96, major: 8 }),
+  dimension([40, 90], { to: [280, 90], offset: -50, label: "48 ms" }),
+])
+
+const svg = toSvg(ruler, { theme: paper })
+// <svg … style="…;--fig-paper:#ebeae5;--fig-ink:#191918;…" viewBox="0 0 560 130" role="img" aria-label="Delay of 48 ms">…</svg>
+```
+
+The core entry point has no dependencies and touches no DOM, so it runs in Node, a worker or an edge function. It exports every primitive as a lower-case function (`Fig.Dimension` is `dimension`) and `drawing` in place of `Fig.Figure`. A standalone file cannot read page CSS: pass a full preset so its colors travel with the file.
+
+`drawing` returns a `Mark`, and the same mark goes to `toElement` from `@understudy-build/figure/dom` to mount it in a page, or to `<Fig.Figure drawing={ruler} />` to render it in an app. See the [framework and core guide](docs/frameworks.md).
+
 ## Primitives and geometry
 
 | To draw                                  | Use                                                         |
@@ -208,15 +227,13 @@ Figure validates inputs at render time:
 
 Pass untrusted user input only as labels or text content. `toSvg` escapes text and quoted attribute values, not arbitrary SVG semantics; keep tag names, attribute names, and path data under application control and cap user-supplied `steps`.
 
-## Other frameworks, core SVG, and DOM
+## Other frameworks
 
-[Solid](docs/frameworks.md#solid), [Svelte](docs/frameworks.md#svelte), and [Vue](docs/frameworks.md#vue) expose the same components as optional peer dependencies.
-
-For server-rendered SVG strings or framework-free apps, build a `Mark` with the dependency-free core (`@understudy-build/figure`) and render it with `toSvg`, mount it with `toElement` from `@understudy-build/figure/dom`, or pass it to `<Fig.Figure drawing={drawing} />`. See the [framework and core guide](docs/frameworks.md).
+[Solid](docs/frameworks.md#solid), [Svelte](docs/frameworks.md#svelte), and [Vue](docs/frameworks.md#vue) expose the same components as React, each as an optional peer dependency.
 
 To target another renderer, invoke any `Mark` with a [`Renderer`](src/svg.ts) function; [src/dom.ts](src/dom.ts) is a minimal reference implementation.
 
-## Local development
+## Run the studies
 
 Requires Node 24.11 or newer and the pnpm version pinned in `package.json`.
 
@@ -225,7 +242,7 @@ pnpm install --frozen-lockfile
 pnpm storybook
 ```
 
-Open **Studies → Index Sheet** for twenty animated studies and four interactive ones. Drag across a drawing or use the slider with the arrow keys. In Possible paths, click a knot or focus it and press Space.
+Open **Studies → Index Sheet** for every animated study and four interactive ones. Drag across a drawing or use the slider with the arrow keys. In Possible paths, click a knot or focus it and press Space.
 
 - [Two silhouettes](stories/studies/Silhouettes.tsx) uses `projection` to show how 193 cubes can cast the same triangle and disk as 1,327 cubes.
 - [Moiré dial](stories/studies/Moire.tsx) stacks two spiral gratings on a radial `Scale`. Lift the top sheet to see where the 25× motion comes from.
@@ -234,26 +251,9 @@ Open **Studies → Index Sheet** for twenty animated studies and four interactiv
 
 Storybook also includes interactive framework comparisons, theme sheets, and Motion-driven animation scenes (Motion is a dev dependency only).
 
-- `pnpm check`: format, lint, typecheck, unit/SSR tests, build, bundle size, and packed consumer test.
-- `pnpm build-storybook`: build the static gallery into `storybook-static/`.
-- `pnpm test-storybook`: build Storybook and run Playwright tests (run `pnpm exec playwright install chromium` once first).
-- `pnpm exec changeset`: record a changeset for release.
+## Contributing
 
-### Compare drawing time
-
-Run `pnpm frames origin/main HEAD` after installing dependencies. Replace the two refs with any local commits. Each build uses its commit’s `src` and the same scenes and dependencies from your checkout. Uncommitted library changes do not count.
-
-CI compares the pull request’s merge result with its first parent, the tip of the target branch. Both builds include changes already on that branch. Scenes run in four parallel groups. Append a number from 1 to 4 to the local command to repeat one group.
-
-Each scene runs separately in Node at 0%, 37% and 71% of its timeline, including SVG serialization. The suite covers every orbit study and two grid sizes for boxes and turned pins, each with edges, shading or dots. **New (not compared)** means the candidate rendered all three frames but the base could not build, load or draw that scene. The log shows the base error. A candidate error fails the job. Other scenes still run.
-
-Each trial runs twice with fresh workers so each build starts first once. After four warmup pairs, the builds take turns going first. Each run keeps the frame times from the middle of nine pairs ranked by candidate/base ratio. The trial combines the two runs with a geometric mean to balance the cost of starting first.
-
-The job summary shows the median of three trials per scene. A group fails if any scene takes over 20% longer or if the geometric mean of its scene ratios exceeds 1.07. The mean gives each scene equal weight and requires at least three comparisons.
-
-On pull requests from this repository, CI updates one comment after each push. It shows the mean change and scene count for each group, then the frame times from each scene’s median trial. Slower and new scenes come first. Milliseconds depend on the runner, so compare the percentages. The overall mean covers all compared scenes and does not affect the verdict.
-
-If a group has no results, the comment names it and reports the other groups. Fork and Dependabot pull requests keep the job summaries and skip the comment.
+[CONTRIBUTING.md](CONTRIBUTING.md) lists the checks to run before a pull request and explains the drawing-time comparison CI posts on each one.
 
 ## License
 

@@ -11,6 +11,7 @@ Figure exposes the same component API for React, Solid, Svelte, and Vue, alongsi
 | `@understudy-build/figure/space`  | None                             | [3D solids as line work](space.md)                    |
 | `@understudy-build/figure/dom`    | None                             | [Vanilla DOM](#vanilla-dom)                           |
 | `@understudy-build/figure`        | None                             | [Server and core SVG](#share-a-drawing-with-a-server) |
+| `@understudy-build/figure/themes` | None                             | [Six theme presets](themes.md)                        |
 
 All framework peers are optional. Each adapter provides `Fig.ThemeProvider` to set a [theme](themes.md) for every `Fig.Figure` in its subtree; pass `theme` directly to `Fig.Figure` to style a single drawing.
 
