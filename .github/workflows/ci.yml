@@ -140,28 +140,36 @@ jobs:
                 means.push({ label, count: 0, status: "No results" })
               }
             }
+            const marks = {
+              Pass: "✅ Pass",
+              Slower: "🔴 Slower",
+              New: "🆕 New (not compared)",
+              Error: "⚠️ Error",
+              "No results": "❔ No results",
+              "No comparisons": "➖ No comparisons",
+              "Too few comparisons": "➖ Too few comparisons",
+              "For reference": "ℹ️ For reference",
+            }
             const verdict = ["No results", "Error", "Slower"].flatMap(status => {
               const names = [...means, ...scenes].filter(row => row.status === status).map(row => row.label)
-              return names.length ? [`**${status}** ${names.join(", ")}`] : []
+              return names.length ? [`**${marks[status]}** ${names.join(", ")}`] : []
             })
             means.push(overall(scenes))
             const priority = row => row.status === "Pass" ? 1 : 0
             const table = scenes.sort((a, b) => priority(a) - priority(b)).map(row => {
               const { label, group, base, head, ratio, status } = row
-              if (!ratio) return `| ${label} | ${group} | | | | ${status === "New" ? "New (not compared)" : status} |`
-              return `| ${label} | ${group} | ${base.toFixed(2)} | ${head.toFixed(2)} | ${change(ratio)} | ${status} |`
+              if (!ratio) return `| ${label} | ${group} | | | | ${marks[status]} |`
+              return `| ${label} | ${group} | ${base.toFixed(2)} | ${head.toFixed(2)} | ${change(ratio)} | ${marks[status]} |`
             })
             const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
             const target = cell(pr.base.ref)
             const body = [
-              verdict.join(" · ") || "**Drawing passed**",
-              "",
-              ["Scenes run in four parallel groups.", limits].filter(Boolean).join(" "),
+              verdict.join(" · ") || "**✅ Drawing passed**",
               "",
               "| Geometric mean | Scenes compared | Change | Result |",
               "|---|---:|---:|---|",
               ...means.map(({ label, count, ratio, status }) =>
-                `| ${label} mean | ${count} | ${change(ratio)} | ${status} |`),
+                `| ${label} mean | ${count} | ${change(ratio)} | ${marks[status]} |`),
               "",
               `| Scene | Group | ${target} (ms/frame) | PR (ms/frame) | Change | Result |`,
               "|---|---:|---:|---:|---:|---|",
@@ -169,6 +177,8 @@ jobs:
               "",
               `[Workflow run](${run}) compares ${target} \`${pr.base.sha.slice(0, 8)}\` with the PR merge \`${context.sha.slice(0, 8)}\`.`,
               "Milliseconds depend on the runner. The check compares ratios and gives each measured scene equal weight.",
+              "",
+              `<sub><em>${["Scenes run in four parallel groups.", limits].filter(Boolean).join(" ")}</em></sub>`,
               "",
               marker,
             ].join("\n")
