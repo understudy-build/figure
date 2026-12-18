@@ -1,20 +1,28 @@
 import { expect, it } from "vitest"
 
-import { aggregate, limit, median, verdict } from "../scripts/frames/timing.ts"
+import { aggregate, limit, representative, verdict } from "../scripts/frames/timing.ts"
+
+const pair = (head: number) => ({ base: 1, head })
+
+it("reports the observed times that produced the median paired ratio", () => {
+  const middle = { base: 10, head: 11 }
+  const trial = representative([{ base: 20, head: 19 }, middle, { base: 12, head: 18 }])
+  expect(verdict([trial, pair(2), pair(0.9)])).toEqual({ ...middle, ratio: 1.1, slower: false })
+})
 
 it("ignores an isolated pause in a pair or a single slow worker", () => {
   const pairs = [1, 0.99, 1.01, 1, 8, 1, 1.01, 1, 0.98]
-  expect(verdict([median(pairs), 1.7, 0.99])).toEqual({ ratio: 1, slower: false })
+  expect(verdict([representative(pairs.map(pair)), pair(1.7), pair(0.99)]).slower).toBe(false)
 })
 
 it("requires a majority of trials above the limit for one scene", () => {
-  expect(verdict([limit, limit + 0.01, 1]).slower).toBe(false)
-  expect(verdict([limit + 0.02, 1, limit + 0.01]).slower).toBe(true)
+  expect(verdict([limit, limit + 0.01, 1].map(pair)).slower).toBe(false)
+  expect(verdict([limit + 0.02, 1, limit + 0.01].map(pair)).slower).toBe(true)
 })
 
 it("cannot pass a scene with missing or invalid measurements", () => {
   for (const ratios of [[], [1], [1, 1], [1, NaN, 1], [1, Infinity, 1], [0, 1, 1]]) {
-    expect(() => verdict(ratios)).toThrow(RangeError)
+    expect(() => verdict(ratios.map(pair))).toThrow(RangeError)
   }
 })
 

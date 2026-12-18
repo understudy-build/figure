@@ -1,10 +1,10 @@
 /* oxlint-disable no-await-in-loop -- Running batches concurrently would make them compete for CPU. */
 import { once } from "node:events"
-import { appendFileSync, mkdtempSync, rmSync } from "node:fs"
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { Worker } from "node:worker_threads"
 
 import { build, checkout, scenes } from "./build.mjs"
-import { aggregate, limit, median, shardLimit, trials, verdict } from "./timing.ts"
+import { aggregate, limit, representative, shardLimit, trials, verdict } from "./timing.ts"
 
 const shards = [
   [
@@ -76,14 +76,14 @@ async function sample(files) {
       await batch(head, cycles)
       cycles = Math.max(1, Math.ceil(7 / ms))
     }
-    const ratios = []
+    const pairs = []
     for (let i = 0; i < 9; i++) {
       const [first, second] = i % 2 ? [head, base] : [base, head]
       const a = await batch(first, cycles)
       const b = await batch(second, cycles)
-      ratios.push(i % 2 ? a / b : b / a)
+      pairs.push(i % 2 ? { head: a, base: b } : { base: a, head: b })
     }
-    return median(ratios)
+    return representative(pairs)
   } finally {
     await Promise.all([base?.terminate(), head.terminate()])
   }
@@ -99,16 +99,16 @@ async function measure(scene, dirs) {
   }
   const results = []
   for (let i = 0; i < trials; i++) {
-    const ratio = await sample({ base, head })
-    if (ratio === null) return null
-    results.push(ratio)
+    const pair = await sample({ base, head })
+    if (pair === null) return null
+    results.push(pair)
   }
   console.log("Trials", results)
   return verdict(results)
 }
 
 async function compare(names, { entries, dirs }) {
-  const ratios = []
+  const rows = []
   const lines = [
     "### Drawing time",
     "",
@@ -119,7 +119,7 @@ async function compare(names, { entries, dirs }) {
     "| Scene | Candidate / base | Change | Result |",
     "|---|---:|---:|---|",
   ]
-  function row(name, { ratio, slower }) {
+  function summarize(name, { ratio, slower }) {
     if (slower) process.exitCode = 1
     lines.push(
       `| ${name} | ${ratio.toFixed(4)} | ${((ratio - 1) * 100).toFixed(1)}% | ${slower ? "Slower" : "Pass"} |`,
@@ -127,23 +127,29 @@ async function compare(names, { entries, dirs }) {
   }
   for (const name of names) {
     console.log(name)
+    const label = name.replaceAll(/[^a-zA-Z0-9 -]/gu, (char) => `&#${char.codePointAt(0)};`)
     try {
       const result = await measure(entries.get(name), dirs)
       if (!result) {
-        lines.push(`| ${name} | | | New (not compared) |`)
+        rows.push({ name, status: "New" })
+        lines.push(`| ${label} | | | New (not compared) |`)
         continue
       }
-      ratios.push(result.ratio)
-      row(name, result)
+      rows.push({ name, status: "Compared", base: result.base, head: result.head })
+      summarize(label, result)
     } catch (error) {
       console.error(error)
       process.exitCode = 1
-      lines.push(`| ${name} | | | Error |`)
+      rows.push({ name, status: "Error" })
+      lines.push(`| ${label} | | | Error |`)
     }
   }
-  const mean = aggregate(ratios)
-  if (mean) row("Geometric mean", mean)
+  const mean = aggregate(
+    rows.filter((row) => row.status === "Compared").map((row) => row.head / row.base),
+  )
+  if (mean) summarize("Geometric mean", mean)
   else lines.push("| Geometric mean | | | Fewer than three comparisons |")
+  if (process.env.FRAME_RESULTS) writeFileSync(process.env.FRAME_RESULTS, JSON.stringify(rows))
   const report = lines.join("\n") + "\n"
   console.log(report)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report)

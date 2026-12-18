@@ -4,13 +4,23 @@ export function median(ratios: readonly number[]) {
   return ratios.toSorted((a, b) => a - b)[Math.floor(ratios.length / 2)]!
 }
 
+type Pair = { base: number; head: number }
+
+// Keep the observed pair behind the verdict. Dividing two independent medians can give a different ratio.
+export function representative(pairs: readonly Pair[]) {
+  const ratios = pairs.map(({ base, head }) => head / base)
+  const ratio = median(ratios)
+  return pairs[ratios.indexOf(ratio)]!
+}
+
 export const limit = 1.2
 export const trials = 3
 
-export function verdict(results: readonly number[]) {
+export function verdict(results: readonly Pair[]) {
   if (results.length !== trials) throw new RangeError(`Expected ${trials} trials`)
-  const ratio = median(results)
-  return { ratio, slower: ratio > limit }
+  const { base, head } = representative(results)
+  const ratio = head / base
+  return { base, head, ratio, slower: ratio > limit }
 }
 
 export const shardLimit = 1.05

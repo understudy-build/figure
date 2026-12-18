@@ -50,3 +50,111 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The PR checkout is the merge commit. Its first parent is the target branch.
       - run: pnpm frames HEAD^1 HEAD ${{ matrix.shard }}
+        env:
+          FRAME_RESULTS: ${{ runner.temp }}/frames.json
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: frames-${{ matrix.shard }}
+          path: ${{ runner.temp }}/frames.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  comment:
+    needs: frames
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: frames-*
+          path: ${{ runner.temp }}/reports
+      # Keep the write token away from the checkout. Only read data from the shard files.
+      - uses: actions/github-script@v9
+        if: ${{ !cancelled() }}
+        with:
+          script: |
+            const fs = require("node:fs")
+            const pr = context.payload.pull_request
+            const issue = { ...context.repo, issue_number: pr.number }
+            const marker = "<!-- figure-drawing-time -->"
+            const cell = text => text.replace(/[^a-zA-Z0-9 -]/gu, c => `&#${c.codePointAt(0)};`)
+            const time = ms => Number.isFinite(ms) && ms > 0
+            function scene({ name, status, base, head }) {
+              if (typeof name !== "string" || !name.trim()) throw Error("Missing scene name")
+              const label = cell(name)
+              if (status === "New" || status === "Error") return { label, status }
+              if (status !== "Compared" || !time(base) || !time(head) || !time(head / base))
+                throw Error("Invalid frame times")
+              const ratio = head / base
+              return { label, base, head, ratio, status: ratio > 1.2 ? "Slower" : "Pass" }
+            }
+
+            function mean(label, rows) {
+              const measured = rows.filter(row => row.ratio)
+              if (!measured.length) return { label, status: "No comparisons" }
+              const average = key => Math.exp(measured.reduce((sum, row) =>
+                sum + Math.log(row[key]), 0) / measured.length)
+              const ratio = average("ratio")
+              const status = label === "Overall" || measured.length < 3
+                ? "Info" : ratio > 1.05 ? "Slower" : "Pass"
+              return { label, base: average("base"), head: average("head"), ratio, status }
+            }
+
+            const scenes = []
+            const means = []
+            for (const shard of [1, 2, 3, 4]) {
+              const label = `Shard ${shard}`
+              try {
+                const file = `${process.env.RUNNER_TEMP}/reports/frames-${shard}/frames.json`
+                const rows = JSON.parse(fs.readFileSync(file, "utf8")).map(scene)
+                if (!rows.length) throw Error("Empty shard")
+                means.push(mean(label, rows))
+                scenes.push(...rows)
+              } catch {
+                means.push({ label, status: "No results" })
+              }
+            }
+            const rows = [...means, ...scenes]
+            const alerts = ["No results", "Error", "Slower", "New"]
+            const verdict = alerts.slice(0, 3).flatMap(status => {
+              const names = rows.filter(row => row.status === status).map(row => row.label)
+              return names.length ? [`**${status}** ${names.join(", ")}`] : []
+            })
+            const priority = row => alerts.includes(row.status) ? 0 : 1
+            rows.push(mean("Overall", scenes))
+            const table = rows.sort((a, b) => priority(a) - priority(b)).map(row => {
+              const { label, base, head, ratio, status } = row
+              if (!ratio) return `| ${label} | | | | ${status} |`
+              const change = ((ratio - 1) * 100).toFixed(1)
+              return `| ${label} | ${base.toFixed(2)} | ${head.toFixed(2)} | ${change}% | ${status} |`
+            })
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            const target = cell(pr.base.ref)
+            const body = [
+              verdict.join(" · ") || "**Drawing passed**",
+              "",
+              `| Scene or geometric mean | ${target} (ms/frame) | PR (ms/frame) | Change | Result |`,
+              "|---|---:|---:|---:|---|",
+              ...table,
+              "",
+              `[Workflow run](${run}) compares ${target} \`${pr.base.sha.slice(0, 8)}\` with the PR merge \`${context.sha.slice(0, 8)}\`.`,
+              "Milliseconds depend on the runner. The check uses ratios and fails if a scene slows by more than 20% or a shard by more than 5% across at least three comparable scenes. Overall includes available comparisons only.",
+              "",
+              marker,
+            ].join("\n")
+            const { data: current } = await github.rest.pulls.get({ ...context.repo, pull_number: pr.number })
+            if (current.head.sha !== pr.head.sha) return
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 })
+            const previous = comments.find(c => c.user?.login === "github-actions[bot]" && c.body?.includes(marker))
+            if (previous) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body })
+            } else {
+              await github.rest.issues.createComment({ ...issue, body })
+            }
