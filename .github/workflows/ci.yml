@@ -97,56 +97,65 @@ jobs:
             }
 
             function mean(label, rows) {
-              const measured = rows.filter(row => row.ratio)
-              if (!measured.length) return { label, status: "No comparisons" }
-              const average = key => Math.exp(measured.reduce((sum, row) =>
-                sum + Math.log(row[key]), 0) / measured.length)
-              const ratio = average("ratio")
-              const status = label === "Overall" || measured.length < 3
-                ? "Info" : ratio > 1.05 ? "Slower" : "Pass"
-              return { label, base: average("base"), head: average("head"), ratio, status }
+              const compared = rows.filter(row => row.ratio)
+              const count = compared.length
+              if (!count) return { label, count, status: "No comparisons" }
+              const ratio = Math.exp(compared.reduce((sum, row) => sum + Math.log(row.ratio), 0) / count)
+              const status = label === "Overall" ? "For reference"
+                : count < 3 ? "Too few comparisons"
+                : ratio > 1.05 ? "Slower" : "Pass"
+              return { label, count, ratio, status }
+            }
+
+            function change(ratio) {
+              if (!ratio) return ""
+              const percent = Number(((ratio - 1) * 100).toFixed(1))
+              return (percent > 0 ? "+" : "") + percent.toFixed(1) + "%"
             }
 
             const scenes = []
             const means = []
-            for (const shard of [1, 2, 3, 4]) {
-              const label = `Shard ${shard}`
+            for (const group of [1, 2, 3, 4]) {
+              const label = `Group ${group}`
               try {
-                const file = `${process.env.RUNNER_TEMP}/reports/frames-${shard}/frames.json`
+                const file = `${process.env.RUNNER_TEMP}/reports/frames-${group}/frames.json`
                 const rows = JSON.parse(fs.readFileSync(file, "utf8")).map(scene)
-                if (!rows.length) throw Error("Empty shard")
+                if (!rows.length) throw Error("Empty group")
                 means.push(mean(label, rows))
-                scenes.push(...rows)
+                scenes.push(...rows.map(row => ({ ...row, group })))
               } catch {
-                means.push({ label, status: "No results" })
+                means.push({ label, count: 0, status: "No results" })
               }
             }
-            const rows = [...means, ...scenes]
-            const alerts = ["No results", "Error", "Slower", "New"]
-            const verdict = alerts.slice(0, 3).flatMap(status => {
-              const names = rows.filter(row => row.status === status).map(row => row.label)
+            const verdict = ["No results", "Error", "Slower"].flatMap(status => {
+              const names = [...means, ...scenes].filter(row => row.status === status).map(row => row.label)
               return names.length ? [`**${status}** ${names.join(", ")}`] : []
             })
-            const priority = row => alerts.includes(row.status) ? 0 : 1
-            rows.push(mean("Overall", scenes))
-            const table = rows.sort((a, b) => priority(a) - priority(b)).map(row => {
-              const { label, base, head, ratio, status } = row
-              if (!ratio) return `| ${label} | | | | ${status} |`
-              const percent = Number(((ratio - 1) * 100).toFixed(1))
-              const change = (percent > 0 ? "+" : "") + percent.toFixed(1)
-              return `| ${label} | ${base.toFixed(2)} | ${head.toFixed(2)} | ${change}% | ${status} |`
+            means.push(mean("Overall", scenes))
+            const priority = row => row.status === "Pass" ? 1 : 0
+            const table = scenes.sort((a, b) => priority(a) - priority(b)).map(row => {
+              const { label, group, base, head, ratio, status } = row
+              if (!ratio) return `| ${label} | ${group} | | | | ${status === "New" ? "New (not compared)" : status} |`
+              return `| ${label} | ${group} | ${base.toFixed(2)} | ${head.toFixed(2)} | ${change(ratio)} | ${status} |`
             })
             const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
             const target = cell(pr.base.ref)
             const body = [
               verdict.join(" · ") || "**Drawing passed**",
               "",
-              `| Scene or geometric mean | ${target} (ms/frame) | PR (ms/frame) | Change | Result |`,
-              "|---|---:|---:|---:|---|",
+              "Scenes run in four parallel groups. A scene fails if it takes more than 20% longer on the PR. A group fails if its scenes are more than 5% slower on average, with at least three scenes compared.",
+              "",
+              "| Geometric mean | Scenes compared | Change | Result |",
+              "|---|---:|---:|---|",
+              ...means.map(({ label, count, ratio, status }) =>
+                `| ${label} mean | ${count} | ${change(ratio)} | ${status} |`),
+              "",
+              `| Scene | Group | ${target} (ms/frame) | PR (ms/frame) | Change | Result |`,
+              "|---|---:|---:|---:|---:|---|",
               ...table,
               "",
               `[Workflow run](${run}) compares ${target} \`${pr.base.sha.slice(0, 8)}\` with the PR merge \`${context.sha.slice(0, 8)}\`.`,
-              "Milliseconds depend on the runner. The check uses ratios and fails if a scene slows by more than 20% or a shard by more than 5% across at least three comparable scenes. Overall includes available comparisons only.",
+              "Milliseconds depend on the runner. The check compares ratios and gives each measured scene equal weight.",
               "",
               marker,
             ].join("\n")

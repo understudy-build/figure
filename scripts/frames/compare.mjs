@@ -119,7 +119,7 @@ async function compare(names, { entries, dirs }) {
     "",
     `A scene fails above ${limit}× base time in at least two of three trials.`,
     "",
-    `The shard fails above ${shardLimit}× geometric mean time across at least three comparable scenes.`,
+    `The group fails above ${shardLimit}× geometric mean time across at least three comparable scenes.`,
     "",
     "| Scene | Candidate / base | Change | Result |",
     "|---|---:|---:|---|",
