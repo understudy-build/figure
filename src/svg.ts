@@ -95,14 +95,83 @@ function escape(value: string): string {
     .replaceAll('"', "&quot;")
 }
 
-const serialize: Renderer<string> = (tag, { attrs, children }) => {
-  const start = Object.entries(attrs)
-    .map(([key, value]) => " " + key + '="' + escape(String(value)) + '"')
-    .join("")
-  const content = typeof children === "string" ? escape(children) : children.join("")
-  return "<" + tag + start + ">" + content + "</" + tag + ">"
+/** What a tag takes from the tags around it. */
+type Scope = Readonly<{
+  /** Theme values, by custom property name without `--fig-`. */
+  tokens: Readonly<Record<string, string>>
+  nested: boolean
+  /** Whether the inherited paint is `currentColor`. */
+  stroke: boolean
+  fill: boolean
+}>
+/** A tag waits for its scope: a renderer reaches the children before the root. */
+type Write = (scope: Scope) => string
+
+const page: Scope = { tokens: {}, nested: false, stroke: false, fill: false }
+const declaration = /(?:^|;)\s*--fig-([\w-]+)\s*:\s*([^;]+)/g
+const reference = /var\(--fig-([\w-]+)(?:,(?:[^()]|\([^()]*\))*)?\)/g
+const product = /calc\(([\d.]+) \* ([\d.]+)px\)/g
+
+// Only browsers read custom properties and `calc`. Other SVG readers need the value itself.
+function plain(value: string, tokens: Scope["tokens"]): string {
+  return value
+    .replace(reference, (whole, token: string) => tokens[token] ?? whole)
+    .replace(product, (_, one: string, other: string) =>
+      String(Math.round(Number(one) * Number(other) * 1000) / 1000),
+    )
 }
 
+const serialize: Renderer<Write> =
+  (tag, { attrs, children }) =>
+  (scope) => {
+    const style = typeof attrs["style"] === "string" ? attrs["style"] : ""
+    const tokens = style.includes("--fig-")
+      ? {
+          ...scope.tokens,
+          ...Object.fromEntries(
+            Array.from(style.matchAll(declaration), ([, token, value]) => [token, value]),
+          ),
+        }
+      : scope.tokens
+    let start = ""
+    for (const [key, value] of Object.entries(attrs)) {
+      const known =
+        tokens !== page.tokens && typeof value === "string" && value.includes("var(--fig-")
+      start += " " + key + '="' + escape(known ? plain(value, tokens) : String(value)) + '"'
+    }
+    const follows = (key: "stroke" | "fill") =>
+      attrs[key] === undefined
+        ? scope[key] && !style.includes(key + ":")
+        : attrs[key] === "currentColor"
+    const stroke = follows("stroke")
+    const fill = follows("fill")
+    // Some readers fix `currentColor` where a paint is set, so a tone has to set the paint again.
+    if (attrs["color"] !== undefined) {
+      if (stroke && attrs["stroke"] === undefined) start += ' stroke="currentColor"'
+      if (fill && attrs["fill"] === undefined) start += ' fill="currentColor"'
+    }
+    const root = tag === "svg" && !scope.nested
+    // A background on the root is CSS, which only a browser paints.
+    const [x = 0, y = 0] = String(attrs["viewBox"] ?? "").split(" ")
+    const paper =
+      root && tokens["paper"]
+        ? `<rect x="${x}" y="${y}" width="100%" height="100%" fill="${escape(tokens["paper"])}" stroke="none"></rect>`
+        : ""
+    const inner =
+      tokens === scope.tokens && stroke === scope.stroke && fill === scope.fill && !root
+        ? scope
+        : { tokens, nested: true, stroke, fill }
+    const content =
+      typeof children === "string"
+        ? escape(children)
+        : children.map((child) => child(inner)).join("")
+    return "<" + tag + start + ">" + paper + content + "</" + tag + ">"
+  }
+
+/**
+ * A theme value set on the drawing is written in place of its custom property, so a full preset
+ * leaves a file that any SVG reader draws like a browser. Unset values stay as `var(--fig-*)`.
+ */
 export function toSvg(mark: Mark, options: { theme?: Theme } = {}): string {
-  return themed(mark, options)(serialize)
+  return themed(mark, options)(serialize)(page)
 }

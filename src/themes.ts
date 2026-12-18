@@ -1,5 +1,7 @@
 import type { Theme } from "./theme.ts"
-const base = { font: "ui-monospace, monospace", fontSize: 13, weight: 1, halo: 5 }
+// Named fonts come before the generic one: some SVG readers know no `ui-monospace` and no `monospace`.
+const font = "ui-monospace, SFMono-Regular, Menlo, Consolas, DejaVu Sans Mono, monospace"
+const base = { font, fontSize: 13, weight: 1, halo: 5 }
 export const paper: Theme = {
   ...base,
   paper: "#ebeae5",
