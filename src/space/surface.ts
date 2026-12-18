@@ -3,7 +3,7 @@ import { path } from "../marks.ts"
 import { element, group, type Attributes, type Mark, type Renderer } from "../svg.ts"
 import type { Tone } from "../theme.ts"
 import type { Camera } from "./camera.ts"
-import { fit, outside, type Cover, type Covers } from "./cover.ts"
+import { fit, outside, type Box, type Covers } from "./cover.ts"
 import { pose, type Pose } from "./solid.ts"
 import { mix } from "./vector.ts"
 
@@ -551,7 +551,7 @@ function project(
   function over(loops: readonly (readonly Point3[])[]) {
     const plane = fit(loops)
     if (!plane) return undefined
-    const box: Cover["box"] = [Infinity, Infinity, -Infinity, -Infinity]
+    const box: Box = [Infinity, Infinity, -Infinity, -Infinity]
     let nearest = 0
     for (const loop of loops)
       for (const [x, y, w] of loop) {
