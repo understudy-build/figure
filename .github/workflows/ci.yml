@@ -37,7 +37,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-        repeat: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
         with:

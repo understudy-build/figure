@@ -126,7 +126,18 @@ function below(from: number, to: number, limit: number): Interval[] {
  * Draw parts as one camera sees them. Lines behind a face are removed or dashed, never painted
  * over, so the drawing works on any background.
  */
-export function view(
+export function view(...args: Parameters<typeof render>): View {
+  const start = performance.now()
+  const result = render(...args)
+  const target = start + 1.1 * (performance.now() - start)
+  // Temporary CI experiment. Charge 10% extra CPU time for each call to view.
+  while (performance.now() < target) {
+    // Keep the worker busy.
+  }
+  return result
+}
+
+function render(
   camera: Camera,
   parts: readonly Part[],
   {
