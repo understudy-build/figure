@@ -1,5 +1,6 @@
 import { curve, repeat } from "@understudy-build/figure"
 import * as Fig from "@understudy-build/figure/react"
+import { press } from "@understudy-build/figure/space"
 import * as space from "@understudy-build/figure/space"
 
 import { line } from "../animation/drawing"
@@ -35,7 +36,7 @@ const tooth = curve(
   ],
   { open: true },
 )
-const wheel = space.extrude(repeat(tooth, { count: slots, around: [0, 0] }), {
+const wheel = press(repeat(tooth, { count: slots, around: [0, 0] }), {
   depth: 14,
   holes: [ring(13, { steps: 28 })],
 })
@@ -44,7 +45,7 @@ const disc = (() => {
   const bite = rim + 4
   const edge = Math.acos((distance ** 2 + lock ** 2 - bite ** 2) / (2 * distance * lock))
   const inner = Math.acos((distance ** 2 + bite ** 2 - lock ** 2) / (2 * distance * bite))
-  return space.extrude(
+  return press(
     [
       ...Array.from({ length: 49 }, (_, i) =>
         Fig.polar([0, 0], { angle: edge + (i / 48) * (Fig.turn - 2 * edge), radius: lock }),
@@ -59,7 +60,7 @@ const disc = (() => {
     { depth: 14 },
   )
 })()
-const arm = space.extrude(
+const arm = press(
   [
     ...Array.from({ length: 17 }, (_, i) =>
       Fig.polar([0, 0], { angle: Fig.turn / 4 + (i / 16) * (Fig.turn / 2), radius: 26 }),
@@ -84,7 +85,7 @@ const rod = (radius: number, low: number, high: number) =>
 const pin = space.place(rod(pinRadius, -2, 24), { at: [crank, 0, 0] })
 const hub = rod(13, -60, 32)
 const axle = rod(12.5, -60, 32)
-const plate = space.extrude(
+const plate = press(
   [
     [-92, -92],
     [224, -128],

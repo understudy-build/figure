@@ -99,7 +99,7 @@ function shot(t: number) {
 
 export function Stage({ progress, turn }: { progress: number; turn: Turn }) {
   const pose = shot(progress)
-  const film = space.camera({
+  const film = space.lens({
     ...pose,
     origin: [view.x + view.width / 2, view.y + view.height / 2],
     zoom: view.width / 2 / Math.tan(field / 2) / pose.distance,
@@ -132,9 +132,9 @@ export function Stage({ progress, turn }: { progress: number; turn: Turn }) {
   const far = (pose.distance * hyperfocal) / Math.max(1, hyperfocal - pose.distance)
   const path = Array.from({ length: 61 }, (_, i): V => {
     const at = shot(i / 120)
-    return plus(at.target, space.camera(at).out, at.distance)
+    return plus(at.target, space.lens(at).out, at.distance)
   })
-  const camera = space.camera({
+  const camera = space.lens({
     origin: [330, 268],
     target: [0, 0, 30],
     azimuth: -1.95 + turn.azimuth,

@@ -20,7 +20,7 @@ const unit = (v: V): V => {
 // Modeled with the shaft along z, the joint at the origin and the pins along x.
 const reach = 46
 const fork = space.place(
-  space.extrude(
+  space.press(
     [
       [-reach - 10, 14],
       [-reach - 10, -44],
