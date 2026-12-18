@@ -1,5 +1,19 @@
 # @understudy-build/figure
 
+## 0.4.0
+
+### Minor Changes
+
+- [#20](https://github.com/understudy-build/figure/pull/20) [`94ba447`](https://github.com/understudy-build/figure/commit/94ba447d8fcdf1b6599334bfa83c0b00f902818b) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - Style a core arrow, and keep measurement lines out of their labels.
+
+  `arrow` now takes its end and attributes in an options object, like `guide` and `dimension`: `arrow(from, { to, attrs })`. This replaces `arrow(from, to)`, which could not take a tone or a stroke width without a wrapping group. `Fig.Arrow` is unchanged.
+
+  The line of a `dimension` and the arc of an `angle` now stop short of the label instead of running under it. The label's halo covers letters but not the space between words, so a line used to show through a label such as "0.5 m". Arrowheads keep their size, and a span tighter than its label keeps a head's length of line at each end.
+
+### Patch Changes
+
+- [#19](https://github.com/understudy-build/figure/pull/19) [`6e933fd`](https://github.com/understudy-build/figure/commit/6e933fd57bb5491c17be830d52d8c5dcce674784) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - Ship the guides inside the package, under `docs/`, so they can be read offline next to the types, and add a guide to animating drawings with Motion.
+
 ## 0.3.0
 
 ### Minor Changes
