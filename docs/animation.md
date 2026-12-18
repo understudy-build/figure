@@ -131,7 +131,7 @@ const center: Point = [140, 136]
 const dial = (degrees: number) =>
   drawing({ viewBox: [0, 0, 280, 272], label: "Dial sweeping to 270°" }, [
     scale({ kind: "radial", center, radius: 96, steps: 120 }),
-    arrow(center, polar(center, { angle: (degrees * turn) / 360, radius: 102 })),
+    arrow(center, { to: polar(center, { angle: (degrees * turn) / 360, radius: 102 }) }),
   ])
 
 const host = document.querySelector("#dial")
