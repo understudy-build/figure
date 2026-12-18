@@ -181,6 +181,26 @@ export function Bearings() {
 
 Inside a figure, `tone` (`"ink"`, `"muted"`, or `"accent"`) selects a palette color via `currentColor`; an explicit `stroke` or `fill` takes precedence. See [themes and SVG export](docs/themes.md) for the six built-in presets, CSS tokens, and precedence rules.
 
+## Animate a drawing
+
+```tsx
+import { animate } from "motion"
+import { useEffect, useState } from "react"
+
+import { Dial } from "./Dial"
+
+export function Sweep() {
+  const [degrees, setDegrees] = useState(0)
+  useEffect(() => {
+    const playback = animate(0, 270, { duration: 2, ease: "easeInOut", onUpdate: setDegrees })
+    return () => playback.stop()
+  }, [])
+  return <Dial degrees={Math.round(degrees)} />
+}
+```
+
+Figure ships no animation primitives, on purpose: a drawing is a function of its inputs, so animate an input and the needle, its close-up and the label move together. Timing and easing are a library of their own, and we recommend [Motion](https://www.npmjs.com/package/motion) for them. The [animation guide](docs/animation.md) covers timelines, line traces, turning cameras and reduced motion.
+
 ## Export an SVG file
 
 ```ts
