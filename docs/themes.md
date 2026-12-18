@@ -37,7 +37,7 @@ export function Echo() {
 | `technical` | White         | Black    | Red      | Arial, halo `4`                      |
 | `terminal`  | Dark green    | Green    | Lime     | Line weight `1.25`                   |
 
-Every preset sets all nine fields, with `ui-monospace` at 13 px, line weight `1` and halo `5` unless the last column says otherwise.
+Every preset sets all nine fields, with the system monospace font at 13 px, line weight `1` and halo `5` unless the last column says otherwise.
 
 ## Inherit site styles
 
@@ -82,7 +82,7 @@ Theme values resolve from lowest to highest precedence:
 
 ## Export an SVG
 
-Standalone SVG files cannot read page CSS or framework context. Pass a full preset to `fig.toSvg` so its custom properties are embedded on the root `<svg>`. Fonts still depend on what is installed on the viewing device.
+A file on its own has no page CSS, and only browsers read custom properties. `fig.toSvg` writes every theme value it knows in place of its `var(--fig-*)`, so a full preset leaves plain colors, widths and fonts that resvg, librsvg (`sharp`, `rsvg-convert`), Inkscape and Quick Look draw as a browser does.
 
 ```ts
 import * as fig from "@understudy-build/figure"
@@ -94,6 +94,19 @@ const ruler = fig.drawing({ viewBox: [0, 0, 320, 50], label: "30 intervals" }, [
 ])
 
 const svg = fig.toSvg(ruler, { theme: blueprint })
+// <svg fill="none" color="#f0f5ff" stroke-width="1.2" … viewBox="0 0 320 50" …>
+//   <rect x="0" y="0" width="100%" height="100%" fill="#123468" stroke="none"></rect>
+//   <path color="#ffda79" d="M10 12H310" stroke="currentColor"></path>…
 ```
 
-`fig.toSvg` applies the export theme only for that call; the same `Mark` can be exported or rendered again under a different theme.
+| A page gets                                               | The file gets                                                                                             |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `color="var(--fig-accent, #6948bc)"`                      | `color="#ffda79"`                                                                                         |
+| `stroke-width="calc(var(--fig-weight, 1) * 0.6px)"` in 3D | `stroke-width="0.72"`                                                                                     |
+| `style="background:var(--fig-paper, transparent)"`        | `style="background:#123468"` and a `<rect>` in the same color, since only browsers paint a CSS background |
+
+`toSvg` knows a value when its own `theme`, the `theme` of `fig.drawing`, or a `--fig-*` declaration in a `style` attribute sets it. Any other value stays `var(--fig-*, fallback)` for a page to set: call `toSvg` without a theme to render markup that follows the page's CSS, and pass a full preset for a file. Without a paper color the file has no background.
+
+With or without a theme, `toSvg` repeats `stroke="currentColor"` on a toned line. resvg fixes `currentColor` where a paint is set, so the `color` a tone adds further down would not reach the line.
+
+Fonts still depend on what the reading device has installed. `fig.toSvg` applies the export theme only for that call; the same `Mark` can be exported or rendered again under a different theme.

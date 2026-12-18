@@ -213,10 +213,10 @@ const ruler = drawing({ viewBox: [0, 0, 560, 130], label: "Delay of 48 ms" }, [
 ])
 
 const svg = toSvg(ruler, { theme: paper })
-// <svg … style="…;--fig-paper:#ebeae5;--fig-ink:#191918;…" viewBox="0 0 560 130" role="img" aria-label="Delay of 48 ms">…</svg>
+// <svg fill="none" color="#191918" … viewBox="0 0 560 130" role="img" aria-label="Delay of 48 ms">…</svg>
 ```
 
-The core entry point has no dependencies and touches no DOM, so it runs in Node, a worker or an edge function. It exports every primitive as a lower-case function (`Fig.Dimension` is `dimension`) and `drawing` in place of `Fig.Figure`. A standalone file cannot read page CSS: pass a full preset so its colors travel with the file.
+The core entry point has no dependencies and touches no DOM, so it runs in Node, a worker or an edge function. It exports every primitive as a lower-case function (`Fig.Dimension` is `dimension`) and `drawing` in place of `Fig.Figure`. A standalone file cannot read page CSS: pass a full preset and `toSvg` writes its colors, weights and fonts as plain values, which rasterizers such as resvg and `sharp` draw as a browser does.
 
 `drawing` returns a `Mark`, and the same mark goes to `toElement` from `@understudy-build/figure/dom` to mount it in a page, or to `<Fig.Figure drawing={ruler} />` to render it in an app. See the [framework and core guide](docs/frameworks.md).
 
