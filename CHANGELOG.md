@@ -1,5 +1,13 @@
 # @understudy-build/figure
 
+## 0.7.0
+
+### Minor Changes
+
+- [#29](https://github.com/understudy-build/figure/pull/29) [`11ae18f`](https://github.com/understudy-build/figure/commit/11ae18fb95a99be65ce8edbfcd557a2a3dbb9c32) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - Use `hatch` or the React, Solid, Svelte and Vue `Hatch` components to line a path or curve with evenly spaced strokes. Nested outlines leave holes.
+
+  Set `fill` on a solid in `space.view` to tint its visible faces. Nearer parts hide the paint, and lines stay above it.
+
 ## 0.6.0
 
 ### Minor Changes
