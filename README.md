@@ -249,6 +249,10 @@ Each scene runs separately in Node at 0%, 37% and 71% of its timeline, including
 
 After warmup, the builds alternate which runs first. Each trial takes the median candidate/base time ratio of nine pairs. The job summary lists the median of three trials per scene. A shard fails if any scene takes over 20% longer or if the geometric mean of the comparable scene ratios exceeds 1.05. The mean gives each scene equal weight and requires at least three comparisons.
 
+On pull requests from this repository, CI updates one comment after each push. It lists slower and new scenes first, then the remaining results. The two frame times come from the pair that produced the median ratio. Milliseconds depend on the runner, so compare the percentages. The overall geometric mean gives each measured scene equal weight and does not affect the verdict.
+
+If a shard has no results, the comment names it and reports the other shards. Fork and Dependabot pull requests keep the job summaries and skip the comment.
+
 ## License
 
 MIT
