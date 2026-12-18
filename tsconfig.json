@@ -25,6 +25,14 @@
       "@understudy-build/figure/themes": ["./src/themes.ts"]
     }
   },
-  "include": ["src", "tests", "*.config.ts", "stories", ".storybook/*.ts", "examples"],
+  "include": [
+    "src",
+    "scripts/frames",
+    "tests",
+    "*.config.ts",
+    "stories",
+    ".storybook/*.ts",
+    "examples"
+  ],
   "exclude": ["tests/consumer"]
 }

@@ -68,6 +68,7 @@
   "scripts": {
     "build": "tsdown",
     "size": "node scripts/size.mjs",
+    "frames": "node scripts/frames/compare.mjs",
     "typecheck": "tsrs --noEmit",
     "test": "vitest run tests",
     "lint": "oxlint --deny-warnings",
