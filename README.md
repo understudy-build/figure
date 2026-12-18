@@ -241,11 +241,13 @@ Storybook also includes interactive framework comparisons, theme sheets, and Mot
 
 ### Compare drawing time
 
-Run `pnpm frames origin/main HEAD` after installing dependencies. Replace the two refs with any local commits that support the current scenes. The command bundles each commit’s `src` with the same studies and dependencies from your checkout. Uncommitted library changes do not count.
+Run `pnpm frames origin/main HEAD` after installing dependencies. Replace the two refs with any local commits. Each build uses its commit’s `src` and the same scenes and dependencies from your checkout. Uncommitted library changes do not count.
 
-Each pull request runs four shards in parallel. Append a shard number from 1 to 4 to repeat just that job. Each shard renders three moments from each assigned scene in Node, including SVG serialization. The suite covers every orbit study and two grid sizes for boxes and turned pins, each with edges, shading, or dots.
+CI compares the pull request’s merge result with its first parent, the tip of the target branch. Both builds include changes already on that branch. Four shards run in parallel. Append a number from 1 to 4 to the local command to repeat one shard.
 
-After warmup, the two builds take turns going first. Each trial takes the median head/base time ratio over nine paired batches. A scene fails if its ratio exceeds 1.20 in at least two of three fresh worker pairs. The job summary lists every scene and its change in frame time.
+Each scene runs separately in Node at 0%, 37% and 71% of its timeline, including SVG serialization. The suite covers every orbit study and two grid sizes for boxes and turned pins, each with edges, shading or dots. **New (not compared)** means the candidate rendered all three frames but the base could not build, load or draw that scene. The log shows the base error. A candidate error fails the job. Other scenes still run.
+
+After warmup, the builds alternate which runs first. Each trial takes the median candidate/base time ratio of nine pairs. The job summary lists the median of three trials per scene. A shard fails if any scene takes over 20% longer or if the geometric mean of the comparable scene ratios exceeds 1.05. The mean gives each scene equal weight and requires at least three comparisons.
 
 ## License
 
