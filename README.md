@@ -282,9 +282,11 @@ A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on e
 | A 3D part or any core `Mark`             | `Fig.Mark`                                                  |
 | A custom shape or transform              | `Fig.Path`, native `<circle>`, `<g>`, or other SVG elements |
 | A shape of lines and arcs                | [`curve`](docs/curves.md), `circle`, then `Fig.Path`        |
+| A region lined like a section            | `Fig.Hatch`                                                 |
 
 - `Fig.Scale` draws `steps + 1` ticks for `kind="linear"` (including both endpoints) and `steps` ticks for `kind="radial"` (closing at tick 0). Defaults: `major` `5`, `majorLength` `14`, `minorLength` `5`.
 - `Fig.polar(center, { angle, radius, aspect })` measures `angle` clockwise in radians from the positive x-axis (`Fig.turn / 4` is a quarter turn); `aspect` scales the vertical radius (default `1`).
+- `Fig.Hatch` draws parallel strokes inside path data or a [curve](docs/curves.md). Set `pitch` for spacing (default 5) and `angle` for direction in clockwise radians (default −π/4). Nested outlines leave holes. Adjacent regions with the same pitch and angle share their rows. The core mark is `hatch(outline, { pitch, angle })`.
 - `Fig.projection({ origin, x, y, z })` returns a 3D-to-2D parallel projection defaulting to an isometric view at `[0, 0]`. See [projection stories](stories/Primitives.stories.ts) and [examples](stories/Examples.stories.ts).
 
 ## Styling, validation, and safety
@@ -294,6 +296,7 @@ Pass `tone`, `stroke`, `strokeWidth`, `fill`, and `opacity` directly on primitiv
 Figure validates inputs at render time:
 
 - `RangeError`: non-finite coordinates or numbers, non-positive lengths, radii, zooms, or viewBox dimensions, or non-integer/non-positive scale `steps` and `major`.
+- `RangeError` from `hatch` for a nonpositive or nonfinite pitch, a nonfinite angle, or an outline spanning over a million rows or exceeding safe integer row indices.
 - `RangeError` from `frame`: marks that draw no shape or label, or a negative `margin`.
 - `TypeError`: an option a core mark does not take, such as `"stroke-width"` outside `attrs`, invalid SVG tag or attribute names, malformed `Detail` IDs, or passing `drawing` alongside `viewBox`, `label`, `attrs`, or children on `Figure`.
 
@@ -322,6 +325,14 @@ Open **Studies → Index Sheet** for every animated study and four interactive o
 - [Possible paths](stories/studies/Paths.tsx) draws 924 routes with `Path`. Cycle a knot through required, excluded and open, or try two conflicting rules.
 
 Storybook also includes interactive framework comparisons, theme sheets, and Motion-driven animation scenes (Motion is a dev dependency only).
+
+## Draw data
+
+[![Nine drawings of global temperature, pulsar signals, tides, terrain, the periodic table, discoveries, carbon dioxide, regression and Minard’s march](docs/images/data.png)](stories/data/README.md)
+
+Open **Data → Index Sheet** in Storybook. In [Global temperature, turned](stories/data/Turned.tsx), watch a lathe cut a temperature chart, then rotate it to read the years. In [Find the tidal day](stories/data/Drum.tsx), change the length of one turn until high waters line up.
+
+See the [nine films and their sources](stories/data/README.md) or [export a film](CONTRIBUTING.md#draw-a-film) to MP4, GIF or PNG.
 
 ## Contributing
 

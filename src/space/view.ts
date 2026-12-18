@@ -5,6 +5,7 @@ import type { Tone } from "../theme.ts"
 import { sun, type Camera } from "./camera.ts"
 import { contour, grain } from "./contour.ts"
 import { covers, outside, type Interval } from "./cover.ts"
+import { visiblePath } from "./expose.ts"
 import { fade } from "./fade.ts"
 import { hatch, pointed, type Row, type Stroke } from "./hatch.ts"
 import type { Face, Solid } from "./solid.ts"
@@ -35,6 +36,8 @@ export type Body = Style & {
   edges?: boolean
   /** Draw dash-dot outlines that cover nothing, for context such as a housing. */
   phantom?: boolean
+  /** Paint for the faces in view, under every line. `currentColor` takes the tone. */
+  fill?: string
 }
 export type Wire = Style & {
   wires: readonly (readonly Point3[])[]
@@ -364,12 +367,34 @@ export function view(
       { ...(tone && { tone }), ...attrs },
     )
   }
+  /** The faces of a part that nothing covers, as one path, so neighbors leave no seam. */
+  function paint({ solid, tone, attrs }: Body, fill: string): Mark {
+    const { points, faces, closed } = solid
+    let d = ""
+    for (const { normal, loops } of faces) {
+      if (closed && dot(normal, camera.toEye(points[loops[0]![0]!]!)) <= 0) continue
+      d += visiblePath(
+        loops.map((loop) => loop.map((index) => points[index]!)),
+        { camera, eye, tolerance, evenodd: true },
+      )
+    }
+    // The part’s ID belongs to its line group. SVG IDs must be unique.
+    const { id: _id, ...paintAttrs } = attrs ?? {}
+    return group(d ? [drawn(d, { fill, stroke: "none", "fill-rule": "evenodd" })] : [], {
+      ...(tone && { tone }),
+      ...paintAttrs,
+    })
+  }
   return {
-    mark: group(
-      parts.map((part, index) =>
+    mark: group([
+      // Paint goes down before any line, so it never thins the outline of a part drawn earlier.
+      ...parts.flatMap((part) =>
+        "solid" in part && part.fill !== undefined && !part.phantom ? [paint(part, part.fill)] : [],
+      ),
+      ...parts.map((part, index) =>
         "draw" in part ? part.draw({ camera, eye, tolerance }) : draw(part, index),
       ),
-    ),
+    ]),
     sees(point) {
       if (camera.clearance(point) <= 0) return false
       const [x, y, w] = camera.see(point)

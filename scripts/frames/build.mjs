@@ -6,22 +6,22 @@ import { rolldown } from "rolldown"
 import { parseSync, transformSync } from "rolldown/utils"
 
 // Read the catalog without evaluating any study. A study may use an API missing from the base at module scope.
-async function catalog(dir) {
-  const path = resolve("stories/studies/catalog.ts")
+async function catalog(dir, section) {
+  const path = resolve("stories", section, "catalog.ts")
   let { code } = transformSync(path, readFileSync(path, "utf8"))
   const { module } = parseSync("catalog.js", code)
   for (const { start, end, entries, moduleRequest } of module.staticImports.toReversed()) {
-    const source = resolve("stories/studies", moduleRequest.value)
+    const source = resolve("stories", section, moduleRequest.value)
     const bindings = entries.map(
       ({ importName, localName }) =>
         `const ${localName.value} = ${JSON.stringify({ source, name: importName.name })};`,
     )
     code = code.slice(0, start) + bindings.join("\n") + code.slice(end)
   }
-  const file = resolve(dir, "catalog.mjs")
+  const file = resolve(dir, `${section}.mjs`)
   writeFileSync(file, code)
-  const { studies } = await import(file)
-  return Object.entries(studies).filter(([, study]) => study.orbit)
+  const { studies, plates } = await import(file)
+  return Object.entries(studies ?? plates).filter(([, film]) => film.orbit)
 }
 
 export function checkout(ref, dir) {
@@ -65,7 +65,8 @@ export async function build(scene, dir) {
 export async function scenes(dir) {
   const entries = new Map()
   const helpers = JSON.stringify(resolve("scripts/frames/scenes.tsx"))
-  for (const [key, { Scene, size, title }] of await catalog(dir)) {
+  const films = [...(await catalog(dir, "studies")), ...(await catalog(dir, "data"))]
+  for (const [key, { Scene, size, title }] of films) {
     entries.set(
       key,
       `

@@ -168,6 +168,7 @@ const block = drawing({ viewBox: frame([mark]), label: "Block" }, [mark])
 | Solid option | Effect                                                                                          |
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | `tone`       | `"ink"`, `"muted"` or `"accent"`                                                                |
+| `fill`       | Paint for the faces in view, laid under every line. `"currentColor"` takes the part's tone      |
 | `hidden`     | Draw covered edges as dashed lines                                                              |
 | `shade`      | `true` hatches sides that face away from the light and any shadow. `"cast"` hatches only shadow |
 | `hatch`      | How shade is drawn: `"line"` (default), `"cross"`, `"dot"` or `"contour"`                       |
@@ -186,6 +187,23 @@ Two solids that pass through each other hide each other's lines but draw no line
 `view` also returns `sees(point)`, which is `false` once a face covers that point. Use it to fade a callout when its target turns away.
 
 Line weights follow drafting practice (sections heaviest, then outlines, edges and hatching) and scale with the theme's `weight`.
+
+### Tint a part
+
+`fill` paints what the camera sees of a part, and nothing a nearer part covers. The paint is one path per part, cut where other parts stand in front, so a translucent tint never shows the part behind through it and never doubles where two faces meet.
+
+```ts
+import * as space from "@understudy-build/figure/space"
+
+const bars = [3, 7, 4].map((height, index) => ({
+  solid: space.place(space.box([20, 20, height * 10]), { at: [index * 30, 0, 0] }),
+  fill: "var(--fig-accent)",
+  attrs: { "fill-opacity": 0.2 },
+}))
+const { mark } = space.view(space.camera(), bars)
+```
+
+Set the opacity in `attrs`, as above, or in the paint itself. A `phantom` part takes no paint. Many large overlapping faces make the visibility calculation expensive. For dense ridges such as the [pulsar drawing](../stories/data/Pulsar.tsx), use a wire along each crest and let unpainted faces hide the lines behind them.
 
 ### Shade by hand
 

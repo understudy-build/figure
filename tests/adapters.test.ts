@@ -13,24 +13,28 @@ import VueSignal from "../examples/Signal.vue"
 import {
   Angle as ReactAngle,
   Figure as ReactFigure,
+  Hatch as ReactHatch,
   Mark as ReactMark,
   Path as ReactPath,
 } from "../src/adapters/react.ts"
 import {
   Angle as SolidAngle,
   Figure as SolidFigure,
+  Hatch as SolidHatch,
   Mark as SolidMark,
   Path as SolidPath,
 } from "../src/adapters/solid.ts"
 import {
   Angle as SvelteAngle,
   Figure as SvelteFigure,
+  Hatch as SvelteHatch,
   Mark as SvelteMark,
   Path as SveltePath,
 } from "../src/adapters/svelte.ts"
 import {
   Angle as VueAngle,
   Figure as VueFigure,
+  Hatch as VueHatch,
   Mark as VueMark,
   Path as VuePath,
 } from "../src/adapters/vue.ts"
@@ -125,5 +129,20 @@ const curves = {
 for (const [name, render] of Object.entries(curves)) {
   it(name + " draws a curve as exact arcs", async () => {
     expect(await render()).toContain('d="M18 10A8 8 0 0 1 2 10A8 8 0 0 1 18 10Z"')
+  })
+}
+
+const lined = { d: "M0 0H20V10H0Z", pitch: 5, angle: 0, tone: "accent" } as const
+const hatches = {
+  React: () => renderToStaticMarkup(createElement(ReactHatch, lined)),
+  Solid: () => solid(() => SolidHatch(lined)),
+  Svelte: () => svelte(SvelteHatch, { props: lined }).body,
+  Vue: () => vue(h(VueHatch, lined)),
+}
+for (const [name, render] of Object.entries(hatches)) {
+  it(name + " lines a region with strokes cut to its outline", async () => {
+    const svg = await render()
+    expect(svg).toContain('d="M0 0L20 0M0 5L20 5"')
+    expect(svg).toContain("var(--fig-accent")
   })
 }

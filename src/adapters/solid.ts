@@ -56,6 +56,9 @@ export function Arrow(props: p.ArrowProps): Element {
 export function Path(props: p.PathProps): Element {
   return reactive(() => p.path(props))
 }
+export function Hatch(props: p.HatchProps): Element {
+  return reactive(() => p.hatch(props))
+}
 export function Text(props: p.TextProps<Element>): Element {
   return reactive(
     () => p.text(props),

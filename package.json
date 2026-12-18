@@ -70,6 +70,8 @@
     "build": "tsdown",
     "size": "node scripts/size.mjs",
     "frames": "node scripts/frames/compare.mjs",
+    "film": "node scripts/film.mjs",
+    "datasets": "node scripts/datasets.mjs",
     "typecheck": "tsrs --noEmit",
     "test": "vitest run tests",
     "lint": "oxlint --deny-warnings",
