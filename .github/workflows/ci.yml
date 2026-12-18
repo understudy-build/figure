@@ -48,8 +48,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - if: matrix.shard == 3
-        run: exit 1
       # The PR checkout is the merge commit. Its first parent is the target branch.
       - run: pnpm frames HEAD^1 HEAD ${{ matrix.shard }}
         env:
