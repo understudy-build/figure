@@ -3,22 +3,32 @@ import { path } from "../marks.ts"
 import { group, type Attributes, type Mark } from "../svg.ts"
 import type { Tone } from "../theme.ts"
 import { sun, type Camera } from "./camera.ts"
+import { contour, grain } from "./contour.ts"
 import { covers, outside, type Interval } from "./cover.ts"
+import { fade } from "./fade.ts"
+import { hatch, pointed, type Row, type Stroke } from "./hatch.ts"
 import type { Face, Solid } from "./solid.ts"
+import { stipple } from "./stipple.ts"
 import type { Surface } from "./surface.ts"
-import { trace } from "./trace.ts"
+import { short, trace } from "./trace.ts"
 import { add, cross, dot, minus, mix, span, times, unit } from "./vector.ts"
 
 type Style = {
   tone?: Tone
   /** Also draw what other parts cover, as dashed lines. */
   hidden?: boolean
+  /** Multiplies the theme's line weight for this part. */
+  weight?: number
   attrs?: Attributes
 }
+/** How shade is drawn: slanted lines, lines crossed in the darkest tone, dots, or lines that follow the form. */
+export type Hatch = "line" | "cross" | "dot" | "contour"
 export type Body = Style & {
   solid: Solid
-  /** Hatch the side away from the light and any shadow that falls here, or only the shadow. */
+  /** Shade the side away from the light and any shadow that falls here, or only the shadow. */
   shade?: boolean | "cast"
+  /** How shade is drawn. Slanted lines unless set. */
+  hatch?: Hatch
   /** Distance between hatch lines, in model units. */
   pitch?: number
   /** Set to false to keep only hatching. */
@@ -40,6 +50,7 @@ export type View = {
 
 const lines = {
   hatch: { weight: 0.45, opacity: 0.75 },
+  dot: { weight: 1.1, opacity: 0.75 },
   hidden: { weight: 0.7, opacity: 0.6, dash: "3 3" },
   crease: { weight: 0.75 },
   outline: { weight: 1.3 },
@@ -50,6 +61,7 @@ const lines = {
 type Line = keyof typeof lines
 const order: readonly Line[] = [
   "hatch",
+  "dot",
   "hidden",
   "phantom",
   "crease",
@@ -60,73 +72,14 @@ const order: readonly Line[] = [
 
 // Slanted to every axis, so planar faces and turned ones both catch it.
 const slant = unit([1, 0.42, 0.74])
+// Two directions square to slant. Each face crosses with whichever meets its lines more squarely.
+const crossing = [unit([-0.42, 1, 0]), unit(cross(slant, [-0.42, 1, 0]))] as const
 // Every second line stops where light still grazes the surface, which makes three tones.
 const tones = [0.62, 0.28] as const
-
 // Pixels under which a line, or a gap in one, is left out.
 const speck = 0.35
 
-type Stroke = { a: Point3; b: Point3 }
-
-const pointed = (normal: Point3) => dot(normal, normal) < 0.5
-
-/** Slice a face by evenly spaced planes. Value is interpolated to the ends of every slice. */
-function hatch(
-  { points }: Solid,
-  face: Face,
-  {
-    across,
-    pitch,
-    value,
-    draw,
-  }: {
-    across: Point3
-    pitch: number
-    value: (normal: Point3) => number
-    draw: (stroke: Stroke & { from: number; to: number; row: number }) => void
-  },
-) {
-  const along = cross(face.normal, across)
-  if (Math.hypot(...along) < 1e-6) return
-  type Corner = { at: Point3; height: number; value: number }
-  const loops = face.loops.map((loop, l) =>
-    loop.map((index, i): Corner => {
-      const at = points[index]!
-      return {
-        at,
-        height: dot(at, across) / pitch,
-        value: value(pointed(face.corners[l]![i]!) ? face.normal : face.corners[l]![i]!),
-      }
-    }),
-  )
-  let low = Infinity,
-    high = -Infinity
-  for (const loop of loops)
-    for (const { height } of loop) {
-      low = Math.min(low, height)
-      high = Math.max(high, height)
-    }
-  for (let row = Math.ceil(low); row < high; row++) {
-    const hits: { at: Point3; value: number; order: number }[] = []
-    for (const loop of loops) {
-      let a = loop.at(-1)!
-      for (const b of loop) {
-        if (a.height > row !== b.height > row) {
-          const t = (row - a.height) / (b.height - a.height)
-          const at = mix(a.at, b.at, t)
-          hits.push({ at, value: a.value + (b.value - a.value) * t, order: dot(at, along) })
-        }
-        a = b
-      }
-    }
-    hits.sort((p, q) => p.order - q.order)
-    for (let i = 0; i + 1 < hits.length; i += 2) {
-      const a = hits[i]!,
-        b = hits[i + 1]!
-      draw({ a: a.at, b: b.at, from: a.value, to: b.value, row })
-    }
-  }
-}
+const round = (value: number) => Math.round(value * 1000) / 1000
 
 /** Where a curved surface turns away, across the middle of its facets. */
 function silhouette(
@@ -179,8 +132,14 @@ export function view(
   {
     // Over the left shoulder, as drafting convention has it.
     light = add(camera.out, add(times(camera.up, 0.9), times(camera.right, -0.8))),
-  }: { light?: Point3 } = {},
+    fade: amount = 0,
+  }: {
+    light?: Point3
+    /** From 0 to 1, how much lines thin and lighten from the nearest part of the scene to the farthest. */
+    fade?: number
+  } = {},
 ): View {
+  if (!(amount >= 0 && amount <= 1)) throw new RangeError("fade must be between 0 and 1")
   const bodies = parts.flatMap((part) => ("solid" in part && !part.phantom ? [part.solid] : []))
   const low = [Infinity, Infinity, Infinity],
     high = [-Infinity, -Infinity, -Infinity]
@@ -196,18 +155,37 @@ export function view(
   const shaded = parts.some((part) => "solid" in part && part.shade)
   const lamp = shaded ? sun(toLight) : undefined
   const lit = lamp && covers(bodies, { camera: lamp, tolerance: tolerance * 4 })
+  const depth = amount ? fade(camera, { ...sphere(parts), amount }) : undefined
 
   function draw(part: Body | Wire, index: number): Mark {
-    const strokes = new Map<Line, number[]>()
-    function ink(line: Line, [ax, ay]: Point3, [bx, by]: Point3, [from, to]: Interval) {
-      let list = strokes.get(line)
-      if (!list) strokes.set(line, (list = []))
+    const scale = part.weight ?? 1
+    positive(scale, "weight")
+    const strokes = new Map<Line, number[][]>()
+    function put(
+      line: Line,
+      step: number,
+      [ax, ay]: Point3,
+      [bx, by]: Point3,
+      [from, to]: Interval,
+    ) {
+      let steps = strokes.get(line)
+      if (!steps) strokes.set(line, (steps = []))
+      const list = (steps[step] ??= [])
       list.push(
         ax + (bx - ax) * from,
         ay + (by - ay) * from,
         ax + (bx - ax) * to,
         ay + (by - ay) * to,
       )
+    }
+    function ink(line: Line, p: Point3, q: Point3, interval: Interval) {
+      if (!depth) put(line, 0, p, q, interval)
+      else
+        depth.steps([p[2], q[2]], {
+          from: interval[0],
+          to: interval[1],
+          each: (step, from, to) => put(line, step, p, q, [from, to]),
+        })
     }
     function emit(line: Line, { a, b }: Stroke, { turned = false } = {}) {
       const ca = camera.clearance(a),
@@ -273,6 +251,8 @@ export function view(
             for (const stroke of silhouette(solid, { face, camera, tolerance }))
               emit(phantom ? "phantom" : "outline", stroke)
       }
+      const style = part.hatch ?? "line"
+      const form = shade && style === "contour" ? grain({ solid, pitch }) : undefined
       faces.forEach((face, f) => {
         if (phantom || (closed && !front[f])) return
         if (face.section) {
@@ -285,14 +265,12 @@ export function view(
           })
         } else if (shade) {
           const flip = !closed && !front[f] ? -1 : 1
-          hatch(solid, face, {
-            across: slant,
-            pitch,
-            value: (normal) => dot(normal, toLight) * flip,
-            draw({ a, b, from, to, row }) {
-              const dark =
-                shade === "cast" ? below(from, to, 0) : below(from, to, tones[row % 2 ? 1 : 0])
-              // Every line shows in shadow, so a cast shadow reads darker than shade.
+          const value = (normal: Point3) => dot(normal, toLight) * flip
+          // Every line shows in shadow, so a cast shadow reads darker than shade.
+          const rows =
+            (limit: (row: number) => number) =>
+            ({ a, b, from, to, row }: Row) => {
+              const dark = below(from, to, shade === "cast" ? 0 : limit(row))
               if (dark[0]?.[0] === 0 && dark[0][1] === 1) {
                 emit("hatch", { a, b })
                 return
@@ -308,30 +286,80 @@ export function view(
                 if (q > start) emit("hatch", { a: mix(a, b, start), b: mix(a, b, q) })
                 at = Math.max(at, q)
               }
-            },
-          })
+            }
+          // Every second line stops where light still grazes the surface.
+          const alternate = rows((row) => tones[row % 2 ? 1 : 0])
+          if (style === "dot") speckle(solid, { face, f, flip, pitch, shade })
+          else if (!form || !contour(solid, face, { grain: form, pitch, value, draw: alternate }))
+            hatch(solid, face, { across: slant, pitch, value, draw: alternate })
+          if (style === "cross")
+            hatch(solid, face, { across: across(face), pitch, value, draw: rows(() => tones[1]) })
         }
+      })
+    }
+
+    /** Dots that thicken with shade, and fill in completely under a cast shadow. */
+    function speckle(
+      solid: Solid,
+      {
+        face,
+        f,
+        flip,
+        pitch,
+        shade,
+      }: { face: Face; f: number; flip: number; pitch: number; shade: true | "cast" },
+    ) {
+      stipple(solid, face, {
+        spacing: pitch / 2,
+        seed: f,
+        value: (normal) => dot(normal, toLight) * flip,
+        draw({ at, value, rank }) {
+          if (camera.clearance(at) <= 0) return
+          const dense =
+            shade === "cast"
+              ? value < 0
+                ? 1
+                : 0
+              : Math.max(0, Math.min(1, 1 - value / tones[0])) * 0.75
+          if (rank >= dense) {
+            const [x, y, w] = lamp!.see(at)
+            if (!lit!.hidden([x, y, w], [x + 0.01, y, w]).length) return
+          }
+          const p = camera.see(at)
+          if (eye.hidden(p, [p[0] + 0.01, p[1], p[2]]).length) return
+          ink("dot", p, p, [0, 0])
+        },
       })
     }
 
     const { tone, attrs } = part
     return group(
       order.flatMap((line) => {
-        const segments = strokes.get(line)
-        if (!segments) return []
+        const steps = strokes.get(line)
+        if (!steps) return []
         const { weight, opacity, dash }: { weight: number; opacity?: number; dash?: string } =
           lines[line]
         const dashes = line === "wire" && "wires" in part && part.dashed ? "3 5" : dash
-        const d = trace(segments, { least: line === "hatch" ? 2 : speck })
-        if (!d) return []
-        return [
-          path(d, {
-            // Firefox only accepts a product here when it carries a unit.
-            "stroke-width": "calc(var(--fig-weight, 1) * " + weight + "px)",
-            ...(opacity !== undefined && { opacity }),
-            ...(dashes && { "stroke-dasharray": dashes }),
-          }),
-        ]
+        return steps.flatMap((segments, step) => {
+          const d =
+            line === "dot"
+              ? spots(segments)
+              : trace(segments, { least: line === "hatch" ? 2 : speck })
+          if (!d) return []
+          const lighter = depth ? depth.opacity(step) : 1
+          const thinner = depth ? depth.weight(step) : 1
+          return [
+            path(d, {
+              // Firefox only accepts a product here when it carries a unit.
+              "stroke-width":
+                "calc(var(--fig-weight, 1) * " + round(weight * scale * thinner) + "px)",
+              ...((opacity !== undefined || lighter < 1) && {
+                opacity: round((opacity ?? 1) * lighter),
+              }),
+              ...(dashes && { "stroke-dasharray": dashes }),
+            }),
+          ]
+        })
       }),
       { ...(tone && { tone }), ...attrs },
     )
@@ -347,5 +375,49 @@ export function view(
       const [x, y, w] = camera.see(point)
       return !eye.hidden([x, y, w], [x + 0.01, y, w]).length
     },
+  }
+}
+
+/** Of the two directions that cross slant, the one that meets its lines on a face more squarely. */
+function across(face: Face): Point3 {
+  const first = cross(face.normal, slant)
+  const square = (other: Point3) => {
+    const second = cross(face.normal, other)
+    return Math.hypot(...cross(first, second)) / (Math.hypot(...second) || 1)
+  }
+  return square(crossing[0]) >= square(crossing[1]) ? crossing[0] : crossing[1]
+}
+
+/** Round caps turn a path that stays in place into a dot. */
+function spots(points: readonly number[]): string {
+  let d = ""
+  for (let i = 0; i < points.length; i += 4)
+    d += "M" + short(points[i]!) + " " + short(points[i + 1]!) + "h0"
+  return d
+}
+
+/** A sphere around everything drawn, which fixes what near and far mean while the camera turns. */
+function sphere(parts: readonly Part[]): { center: Point3; radius: number } {
+  const all = parts.flatMap((part) =>
+    "solid" in part ? part.solid.points : "wires" in part ? part.wires.flat() : [],
+  )
+  if (!all.length) return { center: [0, 0, 0], radius: 1 }
+  let x0 = Infinity,
+    y0 = Infinity,
+    z0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity,
+    z1 = -Infinity
+  for (const [x, y, z] of all) {
+    x0 = Math.min(x0, x)
+    y0 = Math.min(y0, y)
+    z0 = Math.min(z0, z)
+    x1 = Math.max(x1, x)
+    y1 = Math.max(y1, y)
+    z1 = Math.max(z1, z)
+  }
+  return {
+    center: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
+    radius: Math.max(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2, 1e-9),
   }
 }

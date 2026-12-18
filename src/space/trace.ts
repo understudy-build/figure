@@ -1,5 +1,5 @@
 const place = (x: number, y: number) => Math.round(x * 50) * 4194304 + Math.round(y * 50)
-const short = (value: number) => Math.round(value * 100) / 100
+export const short = (value: number) => Math.round(value * 100) / 100
 
 /**
  * Path data for loose segments, stored as runs of x, y, x, y. Segments that touch become one

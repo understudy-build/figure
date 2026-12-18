@@ -138,25 +138,53 @@ const lens = space.camera({
 
 ## Style parts
 
-`view(camera, parts, { light })` takes solids, wires and [surfaces](#draw-on-a-part) together. Every solid can cover every other part.
+`view(camera, parts, { light, fade })` takes solids, wires and [surfaces](#draw-on-a-part) together. Every solid can cover every other part.
 
 | Solid option | Effect                                                                                          |
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | `tone`       | `"ink"`, `"muted"` or `"accent"`                                                                |
 | `hidden`     | Draw covered edges as dashed lines                                                              |
 | `shade`      | `true` hatches sides that face away from the light and any shadow. `"cast"` hatches only shadow |
+| `hatch`      | How shade is drawn: `"line"` (default), `"cross"`, `"dot"` or `"contour"`                       |
 | `pitch`      | Distance between hatch lines in model units (default `5`)                                       |
+| `weight`     | Multiplies every line weight of the part, so `1.4` brings it forward and `0.7` sets it back     |
 | `edges`      | `false` leaves only hatching                                                                    |
 | `phantom`    | Dash-dot outline that covers nothing, for a housing or a second position                        |
 | `attrs`      | SVG attributes for the part's group                                                             |
 
-A wire part is `{ wires: [[point, point, ...], ...] }` and accepts `dashed`, `tone`, `hidden` and `attrs`. Use it for axes, paths and cutting planes.
+A wire part is `{ wires: [[point, point, ...], ...] }` and accepts `dashed`, `tone`, `hidden`, `weight` and `attrs`. Use it for axes, paths and cutting planes.
 
 `light` is the direction toward the light. By default it comes from over the viewer's left shoulder and follows the camera. Set it when shadows should stay still.
 
 `view` also returns `sees(point)`, which is `false` once a face covers that point. Use it to fade a callout when its target turns away.
 
 Line weights follow drafting practice (sections heaviest, then outlines, edges and hatching) and scale with the theme's `weight`.
+
+### Shade by hand
+
+![One pawn shaded four ways: slanted lines, crossed lines, dots and rings that follow its form](images/hands.svg)
+
+```ts
+const { mark } = space.view(
+  camera,
+  [
+    { solid: plinth, shade: true, hatch: "dot", pitch: 3.4 },
+    { solid: pawn, shade: true, hatch: "contour", pitch: 3.4, weight: 1.15 },
+  ],
+  { fade: 0.6 },
+)
+```
+
+| `hatch`     | Draws shade as                                                                               |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `"line"`    | Slanted lines. Every second line stops early, which gives a half tone before full shade      |
+| `"cross"`   | The same lines, crossed by a second set where the surface is darkest and in cast shadows     |
+| `"dot"`     | Dots that thicken as the surface turns from the light and fill in under a cast shadow        |
+| `"contour"` | Rings around a turned part and lines along a bar. A part with only flat faces takes `"line"` |
+
+Hatch lines and dots are placed on the surface, so they stay on the part while the camera turns. `pitch` sets the spacing of all four, and section faces keep their own hatching whatever `hatch` says.
+
+`fade`, from `0` to `1`, thins and lightens lines from the nearest part of the scene to the farthest. Depth is measured across a sphere around every part, so a line changes only when it moves nearer or farther, and it changes in twelve steps of a few percent each. Surfaces keep the weight their marks ask for.
 
 ## Draw on a part
 
@@ -197,5 +225,7 @@ The marks lie on the plane z = 0 of the pose (`at`, `rotate`, `axes`, `scale`, a
 ## Keep it fast
 
 Cost grows with the number of edges and hatch lines. In the [studies](../stories/Studies.stories.ts), a gear train with 111 teeth takes about 17 ms per frame and a cut-away turbofan about 30 ms on an Apple M1 Max. Lower `steps`, widen `pitch`, or leave `shade` off for small parts first.
+
+Shade costs more than edges, and some hands cost more than others. The pawn above on its plinth takes 1.8 ms with edges alone, 5.0 ms with `"line"`, 5.2 ms with `"contour"`, 7.1 ms with `"cross"` and 7.6 ms with `"dot"`. `fade` adds no time, but it splits each line kind into up to twelve paths, and the markup of that scene grows by a third with shade and by two thirds without.
 
 Wrong input throws a `RangeError`: coordinates that are not finite, outlines without area, sizes that are not positive, a rim that does not fit its outline, lofted sections of different lengths and open surfaces passed to `join`, `carve` or `overlap`.

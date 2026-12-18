@@ -23,6 +23,7 @@ const studies = [
   ["status-lamp", "Status lamp", "Adjust"],
   ["marine-chronometer", "Marine chronometer", "At sea"],
   ["hydraulic-manifold", "Hydraulic manifold, sectioned", "Through the axes"],
+  ["four-hands", "Four hands", "Faded with depth"],
 ] as const
 const interactive = ["two-silhouettes", "moire-dial", "ordinal-ruler", "possible-paths"]
 const open = async (page: Page, id: string) => {

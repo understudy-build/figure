@@ -30,6 +30,7 @@ export const PhasedArray = film(studies.PhasedArray)
 export const StatusLamp = film(studies.StatusLamp)
 export const MarineChronometer = film(studies.MarineChronometer)
 export const HydraulicManifold = film(studies.HydraulicManifold)
+export const FourHands = film(studies.FourHands)
 
 export const TwoSilhouettes = experiment(experiments.TwoSilhouettes)
 export const MoireDial = experiment(experiments.MoireDial)
