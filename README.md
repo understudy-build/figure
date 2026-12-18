@@ -239,6 +239,14 @@ Storybook also includes interactive framework comparisons, theme sheets, and Mot
 - `pnpm test-storybook`: build Storybook and run Playwright tests (run `pnpm exec playwright install chromium` once first).
 - `pnpm exec changeset`: record a changeset for release.
 
+### Compare drawing time
+
+Run `pnpm frames origin/main HEAD` after installing dependencies. Replace the two refs with any local commits that support the current scenes. The command bundles each commit’s `src` with the same studies and dependencies from your checkout. Uncommitted library changes do not count.
+
+Each pull request runs four shards in parallel. Append a shard number from 1 to 4 to repeat just that job. Each shard renders three moments from each assigned scene in Node, including SVG serialization. The suite covers every orbit study and two grid sizes for boxes and turned pins, each with edges, shading, or dots.
+
+After warmup, the two builds take turns going first. Each trial takes the median head/base time ratio over nine paired batches. A scene fails if its ratio exceeds 1.20 in at least two of three fresh worker pairs. The job summary lists every scene and its change in frame time.
+
 ## License
 
 MIT
