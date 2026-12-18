@@ -1,5 +1,23 @@
 # @understudy-build/figure
 
+## 0.5.0
+
+### Minor Changes
+
+- [#24](https://github.com/understudy-build/figure/pull/24) [`efb02c1`](https://github.com/understudy-build/figure/commit/efb02c1a7c76c4464fcceccb1bc6b757882e08b1) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - List the labels a reader cannot read whole. `check(marks, { viewBox })` returns one entry for each label that reaches past the `viewBox` (`outside`), has a stroked line running through it (`crossed`), or shares space with another label (`overlap`), with the label's text and the middle of its box. An empty list is a pass, so it works as a test assertion and as a first look before rendering.
+
+  `check` only reports. Figure still never moves a label on its own: a label that dodged its neighbors would jump from frame to frame in an animation.
+
+- [#23](https://github.com/understudy-build/figure/pull/23) [`e2b4740`](https://github.com/understudy-build/figure/commit/e2b47409bc6e5754adeee1eac9f2e011f6c09f45) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - Measure a drawing instead of guessing its `viewBox`. `frame(marks, { margin })` returns the `viewBox` that holds a list of marks with a margin around them, 16 units by default, on whole units: `drawing({ viewBox: frame(marks), label }, marks)`.
+
+  A line counts with its stroke width, a clipped group such as `detail` counts as its lens, and a label counts as a box 0.6 of its font size wide per character, which is exact for a monospace font. A 3D view is a mark too, so a camera can keep its default `origin` and the frame follows the part. Pass the marks of several moments together to hold one frame through an animation.
+
+- [#22](https://github.com/understudy-build/figure/pull/22) [`08eef75`](https://github.com/understudy-build/figure/commit/08eef7582b522ecf57f7c48e59ff1520f724c75e) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - Export files that draw the same outside a browser. resvg, librsvg (`sharp`, `rsvg-convert`) and similar readers ignore CSS custom properties, `calc()` and a CSS background, so an exported figure lost its paper, its label halos, its tones and its 3D line weights there.
+
+  `toSvg` now writes every theme value it knows in place of its `var(--fig-*)`, works out the 3D line weights, and paints the paper as a `<rect>` behind the drawing. Pass a full preset and the file holds no custom property reference. A value no theme sets stays `var(--fig-*, fallback)`, so markup rendered without a theme still follows the page's CSS. `toSvg` also repeats `stroke="currentColor"` on a toned line, which resvg needs to color it.
+
+  The presets name system monospace fonts (`SFMono-Regular`, `Menlo`, `Consolas`, `DejaVu Sans Mono`) between `ui-monospace` and `monospace`, since resvg resolves neither generic name on most machines. Rendering in a page through `toElement` or an adapter is unchanged apart from that font list.
+
 ## 0.4.0
 
 ### Minor Changes
