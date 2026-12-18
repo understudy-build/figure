@@ -29,6 +29,8 @@ const seen: boolean = sees([10, 10, 20])
 if (!seen || !fig.toSvg(mark).includes("<path")) throw new Error("No solid in the drawing")
 const framed: fig.ViewBox = fig.frame([mark], { margin: 8 })
 if (!(framed[2] > 0)) throw new Error("No frame around the view")
+const problems: fig.Problem[] = fig.check([mark], { viewBox: framed })
+if (problems.length) throw new Error("A view without labels has no label problems")
 // @ts-expect-error a frame takes a list of marks
 fig.frame(mark)
 // @ts-expect-error a part is a solid or a set of wires

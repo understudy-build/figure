@@ -12,8 +12,15 @@ import {
 import type { Attributes, Mark, Renderer, ViewBox } from "./svg.ts"
 
 type Box = [left: number, top: number, right: number, bottom: number]
-/** Take the page points a mark covers, and how far its stroke reaches past them. */
-type Reach = (points: readonly Point[], pad: number) => void
+/** What a tag draws, as points on the page. */
+export type Found =
+  /** A stroked run of points. The stroke reaches `pad` past them. */
+  | { kind: "line"; points: readonly Point[]; pad: number }
+  /** A filled shape, or what a clip path leaves in view of anything. */
+  | { kind: "area"; points: readonly Point[] }
+  /** The four corners of a label's box. A halo reaches `pad` past them. */
+  | { kind: "label"; points: readonly Point[]; pad: number; text: string }
+type Reach = (found: Found) => void
 /** A tag waits for its scope: a renderer reaches the children before the group around them. */
 type Measure = (scope: Scope, reach: Reach) => void
 
@@ -32,6 +39,8 @@ const rectangle = ([x, y]: Point, [across, down]: Point): Point[] => [
   [x + across, y + down],
   [x, y + down],
 ]
+
+const closed = (line: Point[]): Point[] => (line.length ? line.concat([line[0]!]) : line)
 
 /** The lines a tag draws, before its transform. Undefined for a tag that draws no shape. */
 function lines(tag: string, attrs: Attributes): Point[][] | undefined {
@@ -58,7 +67,7 @@ function lines(tag: string, attrs: Attributes): Point[][] | undefined {
     }
     case "rect": {
       const [x, y, across, down] = [number("x"), number("y"), number("width"), number("height")]
-      return across > 0 && down > 0 ? [rectangle([x, y], [across, down])] : []
+      return across > 0 && down > 0 ? [closed(rectangle([x, y], [across, down]))] : []
     }
     case "polyline":
     case "polygon": {
@@ -68,7 +77,7 @@ function lines(tag: string, attrs: Attributes): Point[][] | undefined {
         .map(Number)
       const line: Point[] = []
       for (let i = 1; i < values.length; i += 2) line.push([values[i - 1]!, values[i]!])
-      return [line]
+      return [tag === "polygon" ? closed(line) : line]
     }
     default:
       return undefined
@@ -76,8 +85,9 @@ function lines(tag: string, attrs: Attributes): Point[][] | undefined {
 }
 
 function grow(box: Box): Reach {
-  return (points, pad) => {
-    for (const [x, y] of points) {
+  return (found) => {
+    const pad = found.kind === "area" ? 0 : found.pad
+    for (const [x, y] of found.points) {
       box[0] = Math.min(box[0], x - pad)
       box[1] = Math.min(box[1], y - pad)
       box[2] = Math.max(box[2], x + pad)
@@ -88,7 +98,8 @@ function grow(box: Box): Reach {
 
 const empty = (): Box => [Infinity, Infinity, -Infinity, -Infinity]
 
-function measure(marks: readonly Mark[], into: Reach): void {
+/** Report what marks draw, tag by tag in document order. */
+export function measure(marks: readonly Mark[], into: Reach): void {
   const clips = new Map<string, readonly Measure[]>()
   const read: Renderer<Measure> = (tag, { attrs, children }) => {
     if (tag === "clipPath") {
@@ -103,19 +114,13 @@ function measure(marks: readonly Mark[], into: Reach): void {
       if (!shapes) return reach
       const shown = empty()
       for (const shape of shapes) shape({ ...scope, fill: true, stroke: false }, grow(shown))
-      return (points, pad) => {
+      return (found) => {
         const box = empty()
-        grow(box)(points, pad)
+        grow(box)(found)
         const [left, top] = [Math.max(box[0], shown[0]), Math.max(box[1], shown[1])]
         const [right, bottom] = [Math.min(box[2], shown[2]), Math.min(box[3], shown[3])]
         if (left <= right && top <= bottom)
-          reach(
-            [
-              [left, top],
-              [right, bottom],
-            ],
-            0,
-          )
+          reach({ kind: "area", points: rectangle([left, top], [right - left, bottom - top]) })
       }
     }
     if (tag === "g" || tag === "a") {
@@ -133,19 +138,24 @@ function measure(marks: readonly Mark[], into: Reach): void {
         if (!(across > 0 && down > 0))
           throw new TypeError("Cannot frame an <svg> without a width and a height: pass its marks")
         const { matrix } = enter(scope, attrs)
-        reach(
-          rectangle([x, y], [across, down]).map((corner) => apply(matrix, corner)),
-          0,
-        )
+        reach({
+          kind: "area",
+          points: rectangle([x, y], [across, down]).map((corner) => apply(matrix, corner)),
+        })
       }
     if (tag === "text") {
       if (typeof children !== "string" || !children) return nothing
       return (scope, reach) => {
         const own = enter(scope, attrs)
-        within(own, reach)(
-          corners(children, attrs, own).map((corner) => apply(own.matrix, corner)),
-          own.stroke ? spread(own) : 0,
-        )
+        within(
+          own,
+          reach,
+        )({
+          kind: "label",
+          points: corners(children, attrs, own).map((corner) => apply(own.matrix, corner)),
+          pad: own.stroke ? spread(own) : 0,
+          text: children,
+        })
       }
     }
     const drawn = lines(tag, attrs)
@@ -154,11 +164,10 @@ function measure(marks: readonly Mark[], into: Reach): void {
       const own = enter(scope, attrs)
       if (!own.fill && !own.stroke) return
       const kept = within(own, reach)
-      for (const line of drawn)
-        kept(
-          line.map((point) => apply(own.matrix, point)),
-          own.stroke ? spread(own) : 0,
-        )
+      for (const line of drawn) {
+        const points = line.map((point) => apply(own.matrix, point))
+        kept(own.stroke ? { kind: "line", points, pad: spread(own) } : { kind: "area", points })
+      }
     }
   }
   for (const draw of marks.map((mark) => mark(read))) draw(root, into)
