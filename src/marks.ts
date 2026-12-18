@@ -62,16 +62,33 @@ export function text(
   })
 }
 
-export function arrow(from: Point, to: Point): Mark {
-  return stroke(arrowData(from, to))
+/** Nothing measures text, so a label counts as wide as a monospace font would set it. */
+export function width(label: string, size: number = fontSize): number {
+  return 0.6 * size * label.length
+}
+/** The size labels are set in unless a theme says otherwise. */
+export const fontSize = 13
+
+/** How long an arrowhead grows. An arrow under three times this takes a third of its length. */
+export const barb = 8
+
+export function arrow(from: Point, { to, attrs }: { to: Point; attrs?: Attributes }): Mark {
+  return stroke(shaft(from, { to }), attrs)
 }
 
-export function arrowData(from: Point, to: Point): string {
-  const d = "M" + coordinates(from) + "L" + coordinates(to)
+/**
+ * Path data of an arrow. Its line can start some way after from, to leave room for a label, while
+ * the head keeps the size the whole arrow gives it and always has its own length of line.
+ */
+export function shaft(from: Point, { to, after = 0 }: { to: Point; after?: number }): string {
+  const run = Math.hypot(to[0] - from[0], to[1] - from[1])
   const angle = Math.atan2(to[1] - from[1], to[0] - from[0])
-  const length = Math.min(8, Math.hypot(to[0] - from[0], to[1] - from[1]) / 3)
+  const length = Math.min(barb, run / 3)
   positive(length, "arrow length")
   const wing = (dir: number) =>
     coordinates([to[0] - length * Math.cos(angle + dir), to[1] - length * Math.sin(angle + dir)])
+  const skip = Math.max(0, Math.min(after, run - length)) / run
+  const start: Point = [from[0] + (to[0] - from[0]) * skip, from[1] + (to[1] - from[1]) * skip]
+  const d = "M" + coordinates(start) + "L" + coordinates(to)
   return d + "M" + wing(-0.45) + "L" + coordinates(to) + "L" + wing(0.45)
 }

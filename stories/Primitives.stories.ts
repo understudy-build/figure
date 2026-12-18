@@ -180,7 +180,7 @@ function cube(angle: number, height: number): fig.Mark {
   const axis = (point: fig.Point, name: string) =>
     fig.group(
       [
-        fig.arrow(project([0, 0, 0]), point),
+        fig.arrow(project([0, 0, 0]), { to: point }),
         fig.text(name, { at: [point[0] + 10, point[1] - 10], attrs: halo }),
       ],
       { color: accent, stroke: accent },

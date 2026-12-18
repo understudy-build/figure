@@ -1,5 +1,5 @@
 import type { Point, Point3 } from "../geometry.ts"
-import { path } from "../marks.ts"
+import { fontSize, path, width } from "../marks.ts"
 import { element, group, type Attributes, type Mark, type Renderer } from "../svg.ts"
 import type { Tone } from "../theme.ts"
 import type { Camera } from "./camera.ts"
@@ -630,15 +630,15 @@ function project(
     const anchor: Point = [Number(attrs["x"] ?? 0), Number(attrs["y"] ?? 0)]
     finite(anchor, "a label")
     const map = (local: Point) => apply(scope.matrix, local)
-    const width = 0.6 * scope.size * value.length
+    const across = width(value, scope.size)
     const x0 =
-      anchor[0] - (scope.anchor === "middle" ? width / 2 : scope.anchor === "end" ? width : 0)
+      anchor[0] - (scope.anchor === "middle" ? across / 2 : scope.anchor === "end" ? across : 0)
     const y0 = anchor[1] - scope.size * (scope.baseline === "central" ? 0.5 : 0.8)
     const corners = (
       [
         [x0, y0],
-        [x0 + width, y0],
-        [x0 + width, y0 + scope.size],
+        [x0 + across, y0],
+        [x0 + across, y0 + scope.size],
         [x0, y0 + scope.size],
       ] as const
     ).map((corner) => lift(map(corner)))
@@ -742,7 +742,7 @@ function project(
     matrix: identity,
     fill: false,
     stroke: true,
-    size: 13,
+    size: fontSize,
     anchor: "start",
     baseline: "auto",
   }

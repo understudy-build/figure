@@ -20,6 +20,35 @@ it("rotates a reversed measurement and keeps its label readable", () => {
   expect(span).toContain("rotate(180 30 -20)")
   expect(span).toContain("6 &lt; 7")
 })
+it("stops a measurement's line short of its label, so it cannot show between two words", () => {
+  const span = fig.toSvg(fig.dimension([0, 0], { to: [200, 0], label: "0.5 m" }))
+  // Five characters at 7.8 px each, and 2 px clear on either side.
+  expect(span).toContain("M78.5 24L0 24")
+  expect(span).toContain("M121.5 24L200 24")
+})
+const heads = (svg: string) => svg.match(/M[\d. ]+L(?:0|48) 24L[\d. ]+/g)
+it("keeps each arrowhead and its length of line on a span tighter than its label", () => {
+  const tight = fig.toSvg(fig.dimension([0, 0], { to: [48, 0], label: "0.5 m" }))
+  const roomy = fig.toSvg(fig.dimension([0, 0], { to: [48, 0], label: "5" }))
+  expect(tight).toContain("M8 24L0 24")
+  expect(tight).toContain("M40 24L48 24")
+  expect(heads(tight)).toEqual(heads(roomy))
+})
+it("breaks the arc of an angle under its label", () => {
+  const svg = fig.toSvg(
+    fig.angle([0, 0], { from: 0, to: fig.turn / 4, radius: 100, label: "45 deg" }),
+  )
+  const [first, second] = svg.match(/M[^M]*A[^M]*/g) ?? []
+  const end = first!.split(" ").slice(-2).map(Number)
+  const start = second!.slice(1).split("A")[0]!.split(" ").map(Number)
+  // The label is level and the arc runs at 45 degrees there, so its height decides the gap.
+  expect(Math.hypot(start[0]! - end[0]!, start[1]! - end[1]!)).toBeCloseTo(24, 0)
+})
+it("styles a core arrow like every other mark", () => {
+  const svg = fig.toSvg(fig.arrow([0, 0], { to: [60, 0], attrs: { tone: "accent" } }))
+  expect(svg).toContain('color="var(--fig-accent, #6948bc)"')
+  expect(svg).toContain("M0 0L60 0")
+})
 it("magnifies the same marks without changing the source", () => {
   const source = [fig.point([12, 36])]
   const lens = fig.detail(

@@ -91,7 +91,7 @@ export function guide(props: GuideProps): Mark {
   return marks.guide(props.from, { ...props, attrs: attributes(props) })
 }
 export function arrow(props: ArrowProps): Mark {
-  return marks.stroke(marks.arrowData(props.from, props.to), attributes(props))
+  return marks.arrow(props.from, { ...props, attrs: attributes(props) })
 }
 export function path(props: PathProps): Mark {
   return marks.path(props.d, attributes(props))
