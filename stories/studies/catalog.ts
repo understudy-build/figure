@@ -7,6 +7,7 @@ import type { Experiment } from "./experiment"
 import { Field } from "./Field"
 import { Fresnel } from "./Fresnel"
 import { Geneva } from "./Geneva"
+import { Hands } from "./Hands"
 import { Hopf } from "./Hopf"
 import { Joint } from "./Joint"
 import { Linkage } from "./Linkage"
@@ -374,6 +375,22 @@ export const studies = {
     caption:
       "Six drillings carved from one rounded block, then cut through their axes. Hidden lines trace the passages until the plane opens them and shows where they break into each other.",
     Scene: Manifold,
+  },
+  FourHands: {
+    ...solid,
+    cycle: true,
+    number: "41",
+    title: "Four hands",
+    seconds: 14,
+    poster: 0.36,
+    chapters: [
+      ["Even lines", 0],
+      ["Faded with depth", 0.25],
+      ["Side light", 0.6],
+    ],
+    caption:
+      "One pawn under one light, shaded four ways: slanted lines, lines crossed in the darkest tone, dots, and lines that ring the form. Lines thin and lighten with distance once the fade comes on.",
+    Scene: Hands,
   },
 } satisfies Record<string, Study>
 

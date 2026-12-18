@@ -761,3 +761,255 @@ describe("sweeps, lofts and rims", () => {
     expect(() => space.extrude(square(2), { depth: 10, rim: { round: 3 } })).toThrow("fit")
   })
 })
+
+type Sample = { x: number; y: number }
+/** Each part's own markup, found by the data-part attribute every test part carries. */
+function groups(svg: string): Map<number, string> {
+  return new Map(
+    [...svg.matchAll(/<g data-part="(\d+)">(.*?)<\/g>/g)].map((m) => [Number(m[1]), m[2]!]),
+  )
+}
+/** The ray through a point of the drawing, for a camera at the origin with zoom 1. */
+function sight(camera: space.Camera, { x, y }: Sample): { from: Point3; along: Point3 } {
+  const across = add(times(camera.right, x), times(camera.up, -y))
+  return camera.distance < Infinity
+    ? {
+        from: times(camera.out, camera.distance),
+        along: add(times(camera.out, -camera.distance), across),
+      }
+    : { from: add(across, times(camera.out, 1000)), along: times(camera.out, -1) }
+}
+/** What a ray meets first, by the same fan test as blocked. */
+function meet(
+  { from, along }: { from: Point3; along: Point3 },
+  solids: readonly space.Solid[],
+): { solid: number; normal: Point3; at: Point3 } | undefined {
+  let best: { solid: number; normal: Point3; at: Point3 } | undefined,
+    nearest = Infinity
+  solids.forEach(({ points, faces }, s) => {
+    for (const { loops: rings, normal } of faces) {
+      const slope = dot(normal, along)
+      if (Math.abs(slope) < 1e-9) continue
+      const t = dot(normal, minus(points[rings[0]![0]!]!, from)) / slope
+      if (t <= 0 || t >= nearest) continue
+      const hit = add(from, times(along, t))
+      let winding = 0
+      for (const ring of rings)
+        ring.forEach((index, i) => {
+          const a = minus(points[ring.at(i - 1)!]!, hit),
+            b = minus(points[index]!, hit)
+          winding += Math.atan2(dot(normal, cross(a, b)), dot(a, b))
+        })
+      if (Math.abs(winding) > Math.PI) {
+        nearest = t
+        best = { solid: s, normal: slope < 0 ? normal : times(normal, -1), at: hit }
+      }
+    }
+  })
+  return best
+}
+const first = (line: { from: Point3; along: Point3 }, solids: readonly space.Solid[]) =>
+  meet(line, solids)?.solid ?? -1
+
+// Path data keeps two decimals, so a dot may land a hundredth of a unit off its edge.
+const close = (point: Point3, test: (p: Point3) => boolean) =>
+  [
+    [0, 0],
+    [0.03, 0],
+    [-0.03, 0],
+    [0, 0.03],
+    [0, -0.03],
+  ].some(([dx, dy]) => test([point[0] + dx!, point[1] + dy!, 0]))
+
+describe("stipple", () => {
+  // One face, so every dot lies on z = 0.
+  const plate = space.sheet([
+    [-100, -100, 0],
+    [100, -100, 0],
+    [100, 100, 0],
+    [-100, 100, 0],
+  ])
+  const tower = space.place(space.box([40, 40, 90]), { at: [-30, -30, 0] })
+  const screen = space.place(space.box([60, 8, 40]), { at: [60, 40, 0] })
+  const light: Point3 = [-0.7, 0.5, 0.6]
+  const solids = [plate, tower, screen]
+  /** Dots as points on top of the plate, found by casting their rays back onto it. */
+  function dots(camera: space.Camera): Point3[] {
+    const parts: space.Part[] = [
+      { solid: plate, shade: "cast", hatch: "dot", pitch: 6, attrs: { "data-part": 0 } },
+      { solid: tower },
+      { solid: screen },
+    ]
+    const markup = groups(toSvg(space.view(camera, parts, { light }).mark)).get(0) ?? ""
+    const d = markup.match(/<path d="([^"]*h0)"/)?.[1] ?? ""
+    return [...d.matchAll(/M([-\d.]+) ([-\d.]+)h0/g)].map((m) => {
+      const { from, along } = sight(camera, { x: Number(m[1]), y: Number(m[2]) })
+      return add(from, times(along, -from[2] / along[2]))
+    })
+  }
+  const shadowed = (point: Point3) =>
+    blocked(point, { eye: add(point, times(unit(light), 900)), solids: [tower, screen] }) < Infinity
+  const seen = (camera: space.Camera, point: Point3) => {
+    const [x, y] = camera.project(point)
+    return first(sight(camera, { x, y }), solids) === 0
+  }
+
+  it("dots exactly the shadow that the camera can see, and stays put as the camera turns", () => {
+    const cameras = [-0.6, 0.3, 1.2].map((azimuth) => space.camera({ azimuth, elevation: 0.6 }))
+    const sets = cameras.map(dots)
+    for (const [i, camera] of cameras.entries()) {
+      const set = sets[i]!
+      expect(set.length).toBeGreaterThan(50)
+      for (const point of set) {
+        expect(close(point, (p) => seen(camera, p))).toBe(true)
+        expect(close(point, shadowed)).toBe(true)
+      }
+      // Every visible spot in shadow, away from the shadow's edge, has a dot within reach.
+      const next = random(i + 1)
+      let checked = 0
+      for (let k = 0; k < 1500; k++) {
+        const at: Point3 = [next() * 200 - 100, next() * 200 - 100, 0]
+        const ring = Array.from({ length: 8 }, (_, j): Point3 => {
+          const angle = (j / 8) * turn
+          return [at[0] + 6 * Math.cos(angle), at[1] + 6 * Math.sin(angle), 0]
+        })
+        if (![at, ...ring].every((p) => shadowed(p) && seen(camera, p))) continue
+        checked++
+        const gap = Math.min(...set.map((p) => Math.hypot(...minus(p, at))))
+        expect(gap).toBeLessThan(3 * 1.3)
+      }
+      expect(checked).toBeGreaterThan(20)
+    }
+    // A dot seen from two sides is the same dot.
+    for (const point of sets[0]!) {
+      if (!seen(cameras[1]!, point)) continue
+      const twin = Math.min(...sets[1]!.map((p) => Math.hypot(...minus(p, point))))
+      expect(twin).toBeLessThan(0.05)
+    }
+  })
+})
+
+const widths = (markup = "") =>
+  [...markup.matchAll(/stroke-width="calc\(var\(--fig-weight, 1\) \* ([\d.]+)px\)"/g)].map((m) =>
+    Number(m[1]),
+  )
+
+const rail = (x: number): space.Part => ({
+  wires: [
+    [
+      [x, -120, 0],
+      [x, 120, 0],
+    ],
+  ],
+  attrs: { "data-part": x < 0 ? 0 : 1 },
+})
+
+describe("line weight", () => {
+  for (const distance of [Infinity, 300])
+    it(`thins lines with distance by small steps under a ${distance < Infinity ? "perspective" : "parallel"} camera`, () => {
+      const camera = space.camera({ azimuth: 0, elevation: 0.3, distance })
+      const parts = [rail(-60), rail(60)]
+      const plain = groups(toSvg(space.view(camera, parts).mark))
+      expect(widths(plain.get(0))).toEqual([0.9])
+      const faded = groups(toSvg(space.view(camera, parts, { fade: 1 }).mark))
+      const near = widths(faded.get(1)),
+        far = widths(faded.get(0))
+      expect(Math.min(...near)).toBeGreaterThan(Math.max(...far))
+      // A line that runs from near to far changes by a few percent at each step.
+      const diagonal: space.Part = {
+        wires: [
+          [
+            [120, -120, 0],
+            [-120, 120, 0],
+          ],
+        ],
+        attrs: { "data-part": 2 },
+      }
+      const steps = widths(
+        groups(toSvg(space.view(camera, [...parts, diagonal], { fade: 1 }).mark)).get(2),
+      ).toSorted((a, b) => a - b)
+      expect(steps.length).toBeGreaterThan(4)
+      for (let i = 1; i < steps.length; i++) expect(steps[i]! / steps[i - 1]!).toBeLessThan(1.1)
+    })
+
+  it("scales every line of a part by its weight", () => {
+    const cube = space.box([40, 40, 40])
+    const plain = widths(toSvg(space.view(space.camera(), [{ solid: cube, shade: true }]).mark))
+    const heavy = widths(
+      toSvg(space.view(space.camera(), [{ solid: cube, shade: true, weight: 2 }]).mark),
+    )
+    expect(heavy).toEqual(plain.map((w) => w * 2))
+    expect(() => space.view(space.camera(), [{ solid: cube, weight: 0 }])).toThrow(RangeError)
+    expect(() => space.view(space.camera(), [{ solid: cube }], { fade: 2 })).toThrow(RangeError)
+  })
+})
+
+/** Directions of hatch segments on the drawing, in degrees from horizontal. */
+function slopes(svg: string): number[] {
+  const d = svg.match(/<path d="([^"]*)" stroke-width="calc\(var\(--fig-weight, 1\) \* 0.45px\)"/)
+  return [...(d?.[1] ?? "").matchAll(/M([-\d.]+) ([-\d.]+)((?:L[-\d.]+ [-\d.]+)+)/g)].flatMap(
+    (m) => {
+      const points = [
+        [m[1], m[2]],
+        ...[...m[3]!.matchAll(/L([-\d.]+) ([-\d.]+)/g)].map((l) => [l[1], l[2]]),
+      ].map(([x, y]) => [Number(x), Number(y)])
+      return points.slice(1).map(([x, y], i) => {
+        const [px, py] = points[i]!
+        return (Math.atan2(Math.abs(y! - py!), Math.abs(x! - px!)) * 180) / Math.PI
+      })
+    },
+  )
+}
+
+describe("hatch", () => {
+  const side = space.camera({ azimuth: 0, elevation: 0 })
+  const away: Point3 = [-1, 0.2, -0.3]
+
+  it("rings a turned part and runs along a bar", () => {
+    const wheel = space.lathe(
+      [
+        [0, 0],
+        [50, 0],
+        [50, 30],
+        [0, 30],
+      ],
+      { steps: 48 },
+    )
+    const bar = space.place(cylinder(8), { rotate: { x: turn / 4 } })
+    for (const solid of [wheel, bar]) {
+      const svg = toSvg(
+        space.view(side, [{ solid, shade: true, hatch: "contour", pitch: 3 }], { light: away })
+          .mark,
+      )
+      const all = slopes(svg)
+      expect(all.length).toBeGreaterThan(10)
+      for (const slope of all) expect(slope).toBeLessThan(1)
+      const plain = slopes(
+        toSvg(space.view(side, [{ solid, shade: true, pitch: 3 }], { light: away }).mark),
+      )
+      expect(plain.some((slope) => slope > 10)).toBe(true)
+    }
+  })
+
+  it("hatches a part without curves plainly, since it has no form to follow", () => {
+    const plate = space.box([90, 90, 6])
+    const shaded = (hatch: space.Hatch) =>
+      toSvg(
+        space.view(space.camera(), [{ solid: plate, shade: true, hatch }], { light: away }).mark,
+      )
+    expect(shaded("contour")).toBe(shaded("line"))
+  })
+
+  it("crosses lines only in the darkest tone", () => {
+    const cube = space.box([40, 40, 40])
+    const count = (hatch: space.Hatch, light: Point3) =>
+      slopes(
+        toSvg(space.view(space.camera(), [{ solid: cube, shade: true, hatch }], { light }).mark),
+      )
+    const dark = count("cross", away)
+    expect(new Set(dark.map((slope) => Math.round(slope / 5))).size).toBeGreaterThan(2)
+    expect(dark.length).toBeGreaterThan(count("line", away).length)
+    const toward = space.camera().out
+    expect(count("cross", toward)).toEqual(count("line", toward))
+  })
+})
