@@ -1,6 +1,9 @@
 import { coordinates, polar, positive, turn, type Point } from "./geometry.ts"
-import { arrow, guide, stroke, point, text } from "./marks.ts"
+import { barb, fontSize, guide, shaft, stroke, point, text, width } from "./marks.ts"
 import { element, group, type Attributes, type Mark } from "./svg.ts"
+
+/** How far a line stops from the label it would otherwise run under. */
+const clear = 2
 
 /** Offset is signed along the local normal. Labels stay upright on reversed spans. */
 export function dimension(
@@ -19,12 +22,15 @@ export function dimension(
   positive(length, "dimension length")
   const mid: Point = [length / 2, offset]
   const overhang = offset + Math.sign(offset) * 5
+  // The line stops short of the label, since a halo covers letters but not the space between
+  // words.
+  const after = width(label) / 2 + clear
   return group(
     [
       guide([0, 0], { to: [0, overhang] }),
       guide([length, 0], { to: [length, overhang] }),
-      arrow(mid, [0, offset]),
-      arrow(mid, [length, offset]),
+      stroke(shaft(mid, { to: [0, offset], after })),
+      stroke(shaft(mid, { to: [length, offset], after })),
       text(label, {
         at: mid,
         attrs: {
@@ -56,7 +62,7 @@ export function angle(
   const at = (direction: number, reach = radius) =>
     polar(center, { angle: direction, radius: reach })
   // A narrow angle has no room for arrowheads, so they shrink with it.
-  const head = Math.min(8, (Math.abs(sweep) * radius) / 3)
+  const head = Math.min(barb, (Math.abs(sweep) * radius) / 3)
   const wings = (direction: number, side: number) =>
     [-0.45, 0.45]
       .map((lean) => {
@@ -69,13 +75,18 @@ export function angle(
       })
       .join("")
   const side = Math.sign(sweep)
+  const middle = from + sweep / 2
+  // The arc stops short of the label too. The label lies level, so how much of the arc it covers
+  // depends on which way the arc runs there.
+  const reach = Math.min(
+    (width(label) / 2 + clear) / Math.abs(Math.sin(middle)),
+    (fontSize / 2 + clear) / Math.abs(Math.cos(middle)),
+  )
+  const gap = Math.max(0, Math.min(reach, (Math.abs(sweep) * radius) / 2 - head)) / radius
+  const curve = (end: number) =>
+    "A" + [radius, radius, 0, 0, side > 0 ? 1 : 0].join(" ") + " " + coordinates(at(end))
   // Two arcs, because a single one cannot close a full turn.
-  const arc = [from + sweep / 2, to]
-    .map(
-      (end) =>
-        "A" + [radius, radius, 0, 0, side > 0 ? 1 : 0].join(" ") + " " + coordinates(at(end)),
-    )
-    .join("")
+  const arc = curve(middle - side * gap) + "M" + coordinates(at(middle + side * gap)) + curve(to)
   return group(
     [
       guide(center, { to: at(from, radius + 5) }),
@@ -84,7 +95,7 @@ export function angle(
         ? [stroke("M" + coordinates(at(from)) + arc + wings(from, side) + wings(to, -side))]
         : []),
       text(label, {
-        at: at(from + sweep / 2),
+        at: at(middle),
         attrs: {
           "paint-order": "stroke",
           stroke: "var(--fig-paper, white)",
