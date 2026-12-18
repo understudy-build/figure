@@ -224,8 +224,8 @@ The marks lie on the plane z = 0 of the pose (`at`, `rotate`, `axes`, `scale`, a
 
 ## Keep it fast
 
-Cost grows with the number of edges and hatch lines. In the [studies](../stories/Studies.stories.ts), a gear train with 111 teeth takes about 17 ms per frame and a cut-away turbofan about 30 ms on an Apple M1 Max. Lower `steps`, widen `pitch`, or leave `shade` off for small parts first.
+Cost grows with the number of edges and hatch lines. In the [studies](../stories/Studies.stories.ts), a gear train with 111 teeth takes about 14 ms per frame and a cut-away turbofan about 28 ms on an Apple M1 Max. Lower `steps`, widen `pitch`, or leave `shade` off for small parts first.
 
-Shade costs more than edges, and some hands cost more than others. The pawn above on its plinth takes 1.8 ms with edges alone, 5.0 ms with `"line"`, 5.2 ms with `"contour"`, 7.1 ms with `"cross"` and 7.6 ms with `"dot"`. `fade` adds no time, but it splits each line kind into up to twelve paths, and the markup of that scene grows by a third with shade and by two thirds without.
+Shade costs more than edges, and some hands cost more than others. The pawn above on its plinth takes 1.2 ms with edges alone, 2.9 ms with `"line"`, 3.5 ms with `"contour"`, 4.6 ms with `"cross"` and 5.8 ms with `"dot"`. `fade` adds no time, but it splits each line kind into up to twelve paths, and the markup of that scene grows by a third with shade and by two thirds without.
 
 Wrong input throws a `RangeError`: coordinates that are not finite, outlines without area, sizes that are not positive, a rim that does not fit its outline, lofted sections of different lengths and open surfaces passed to `join`, `carve` or `overlap`.
