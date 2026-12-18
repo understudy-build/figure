@@ -21,7 +21,7 @@ export default {
     layout: "fullscreen",
     options: {
       storySort: {
-        order: ["Examples", "Studies", "Animation", "Themes", "Primitives", "Frameworks"],
+        order: ["Examples", "Studies", "Data", "Animation", "Themes", "Primitives", "Frameworks"],
       },
     },
   },

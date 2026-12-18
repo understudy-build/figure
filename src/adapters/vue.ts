@@ -74,6 +74,12 @@ export const Path: FunctionalComponent<p.PathProps> = component<p.PathProps>(p.p
   ...style,
   "d",
 ])
+export const Hatch: FunctionalComponent<p.HatchProps> = component<p.HatchProps>(p.hatch, [
+  ...style,
+  "d",
+  "pitch",
+  "angle",
+])
 export const Text: FunctionalComponent<p.TextProps<never>> = component<p.TextProps<never>>(p.text, [
   ...style,
   "at",

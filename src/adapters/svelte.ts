@@ -6,6 +6,7 @@ import DetailView from "./Detail.svelte"
 import DimensionView from "./Dimension.svelte"
 import FigureView from "./Figure.svelte"
 import GuideView from "./Guide.svelte"
+import HatchView from "./Hatch.svelte"
 import * as p from "./internal.ts"
 import LeaderView from "./Leader.svelte"
 import MarkView from "./Mark.svelte"
@@ -27,6 +28,7 @@ export const Point: Component<p.PointProps> = PointView
 export const Guide: Component<p.GuideProps> = GuideView
 export const Arrow: Component<p.ArrowProps> = ArrowView
 export const Path: Component<p.PathProps> = PathView
+export const Hatch: Component<p.HatchProps> = HatchView
 export const Text: Component<p.TextProps<Snippet>> = TextView
 export const Scale: Component<p.ScaleProps> = ScaleView
 export const Dimension: Component<p.DimensionProps> = DimensionView

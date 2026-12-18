@@ -1,5 +1,4 @@
 import type { StoryObj } from "@storybook/html-vite"
-import * as Fig from "@understudy-build/figure/react"
 import { animate } from "motion"
 import {
   useEffect,
@@ -15,22 +14,9 @@ import * as story from "storybook/preview-api"
 
 // oxlint-disable-next-line import/no-unassigned-import -- Scoped to the animation plates.
 import "./player.css"
+import { Sheet, still, type Film, type Turn } from "./sheet"
 
-/** How far the viewer has turned the camera from where the drawing puts it, in radians. */
-export type Turn = { azimuth: number; elevation: number }
-export type Film = {
-  title: string
-  number: string
-  caption: string
-  seconds: number
-  chapters: readonly [name: string, start: number][]
-  size?: readonly [width: number, height: number]
-  /** The last frame meets the first, so the film repeats until told otherwise. */
-  cycle?: boolean
-} & (
-  | { orbit?: false; Scene: ComponentType<{ progress: number }> }
-  | { orbit: true; Scene: ComponentType<{ progress: number; turn: Turn }> }
-)
+export type { Film, Turn }
 
 function usePlayback(seconds: number) {
   const [preference] = useState(() => matchMedia("(prefers-reduced-motion: reduce)"))
@@ -90,8 +76,6 @@ function usePlayback(seconds: number) {
   return { progress, playing, toggle, seek, loop }
 }
 
-const still: Turn = { azimuth: 0, elevation: 0 }
-
 /** Turn the camera by dragging or with the arrow keys. Escape and a double click put it back. */
 function useTurn() {
   const [turn, setTurn] = useState(still)
@@ -131,8 +115,9 @@ function useTurn() {
   }
 }
 
-function Player({ title, number, caption, seconds, chapters, size = [800, 440], ...rest }: Film) {
-  const [width, height] = size
+function Player(sheet: Film) {
+  const { title, number, caption, seconds, chapters, size = [800, 440] } = sheet
+  const [width] = size
   const { turn, stage } = useTurn()
   const { progress, playing, toggle, seek, loop } = usePlayback(seconds)
   const action = playing ? "Pause" : progress === 1 ? "Replay" : "Play"
@@ -145,27 +130,10 @@ function Player({ title, number, caption, seconds, chapters, size = [800, 440], 
       </header>
       <figure>
         <div
-          {...(rest.orbit ? stage : {})}
-          className={[rest.orbit && "stage", width > 800 && "wide"].filter(Boolean).join(" ")}
+          {...(sheet.orbit ? stage : {})}
+          className={[sheet.orbit && "stage", width > 800 && "wide"].filter(Boolean).join(" ")}
         >
-          <Fig.Figure
-            viewBox={[0, 0, width, height]}
-            label={title}
-            attrs={{ style: "background:transparent" }}
-            theme={{ accent: "var(--accent)" }}
-          >
-            <Fig.Path
-              d={[22, width - 22]
-                .flatMap((x) => [22, height - 22].map((y) => `M${x - 5} ${y}h10m-5 -5v10`))
-                .join("")}
-              opacity={0.45}
-            />
-            {rest.orbit ? (
-              <rest.Scene progress={progress} turn={turn} />
-            ) : (
-              <rest.Scene progress={progress} />
-            )}
-          </Fig.Figure>
+          <Sheet film={sheet} progress={progress} turn={turn} />
         </div>
         <div className="transport">
           <button type="button" className="play" onClick={toggle}>
@@ -190,7 +158,7 @@ function Player({ title, number, caption, seconds, chapters, size = [800, 440], 
             <span> / {seconds}s</span>
           </span>
           <label>
-            <input ref={loop} type="checkbox" defaultChecked={rest.cycle ?? false} />
+            <input ref={loop} type="checkbox" defaultChecked={sheet.cycle ?? false} />
             Loop
           </label>
         </div>

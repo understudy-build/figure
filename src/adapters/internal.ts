@@ -1,6 +1,7 @@
 import * as annotations from "../annotation.ts"
 import type { Curve } from "../curve.ts"
 import type { Point } from "../geometry.ts"
+import { hatch as makeHatch } from "../hatch.ts"
 import * as marks from "../marks.ts"
 import { scale as makeScale, type Scale } from "../scale.ts"
 import {
@@ -23,6 +24,7 @@ export type PointProps = Style & { at: Point; radius?: number; open?: boolean }
 export type ArrowProps = Style & { from: Point; to: Point }
 export type GuideProps = ArrowProps & { dashed?: boolean }
 export type PathProps = Style & { d: string | Curve }
+export type HatchProps = PathProps & { pitch?: number; angle?: number }
 export type TextProps<T> = Style & { at: Point; children?: T }
 export type ScaleProps = Style & Scale
 export type DimensionProps = ArrowProps & { label: string; offset?: number }
@@ -84,6 +86,9 @@ export function arrow({ from, ...rest }: ArrowProps): Mark {
 }
 export function path({ d, ...style }: PathProps): Mark {
   return marks.path(d, style)
+}
+export function hatch({ d, ...rest }: HatchProps): Mark {
+  return makeHatch(d, rest)
 }
 export function text({ children: _children, ...rest }: TextProps<unknown>): Mark {
   return marks.text([slot], rest)

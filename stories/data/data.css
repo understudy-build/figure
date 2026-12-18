@@ -1,0 +1,13 @@
+/* Hues for series that a tone cannot tell apart. Each holds on paper and on ink. */
+main {
+  --blue: #2460c4;
+  --orange: #d04a1c;
+  --green: #1c7a5a;
+  --gold: #9a6400;
+}
+main[data-material="ink"] {
+  --blue: #86b0ff;
+  --orange: #ff8f63;
+  --green: #62d3a6;
+  --gold: #f0bb52;
+}

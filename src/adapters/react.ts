@@ -78,6 +78,9 @@ export function Arrow(props: p.ArrowProps): ReactElement {
 export function Path(props: p.PathProps): ReactElement {
   return p.path(props)(render)
 }
+export function Hatch(props: p.HatchProps): ReactElement {
+  return p.hatch(props)(render)
+}
 export function Text(props: p.TextProps<ReactNode>): ReactElement {
   return wrap(p.text(props), props.children)
 }

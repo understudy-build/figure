@@ -8,6 +8,8 @@
     "dist/**",
     "storybook-static/**",
     "test-results/**",
-    "playwright-report/**"
+    "playwright-report/**",
+    "stories/data/sets/**",
+    "films/**"
   ]
 }

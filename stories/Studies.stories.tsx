@@ -7,7 +7,9 @@ import { Index } from "./studies/Index"
 
 export default { title: "Studies" } satisfies Meta
 
-export const IndexSheet = scene(Index)
+export const IndexSheet = scene(() => (
+  <Index title="Studies" catalog={{ ...studies, ...experiments }} />
+))
 export const TurbofanCutaway = film(studies.TurbofanCutaway)
 export const RadialEngine = film(studies.RadialEngine)
 export const EpicyclicGears = film(studies.EpicyclicGears)
