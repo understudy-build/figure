@@ -1,4 +1,4 @@
-export function median(ratios: readonly number[]) {
+function median(ratios: readonly number[]) {
   if (ratios.length % 2 !== 1 || ratios.some((value) => !Number.isFinite(value) || value <= 0))
     throw new RangeError("Expected an odd number of positive, finite frame time ratios")
   return ratios.toSorted((a, b) => a - b)[Math.floor(ratios.length / 2)]!
@@ -11,6 +11,14 @@ export function representative(pairs: readonly Pair[]) {
   const ratios = pairs.map(({ base, head }) => head / base)
   const ratio = median(ratios)
   return pairs[ratios.indexOf(ratio)]!
+}
+
+// A multiplicative penalty on the first worker cancels when each build starts first once.
+export function balance(first: Pair, second: Pair): Pair {
+  return {
+    base: Math.sqrt(first.base * second.base),
+    head: Math.sqrt(first.head * second.head),
+  }
 }
 
 export const limit = 1.2
