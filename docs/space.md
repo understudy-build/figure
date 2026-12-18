@@ -150,6 +150,17 @@ const lens = space.camera({
 
 `camera.project(point)` gives the page position of any 3D point. Pass it to `Fig.Point`, `Fig.Leader`, `Fig.Dimension` or `Fig.Text`.
 
+To skip choosing `origin` and the `viewBox`, leave the origin out and [frame](../README.md#frame-a-drawing) the finished view. `zoom` still sets how large the part is next to line weights and labels.
+
+```ts
+import { drawing, frame } from "@understudy-build/figure"
+import * as space from "@understudy-build/figure/space"
+
+const { mark } = space.view(space.camera({ zoom: 1.6 }), [{ solid: space.box([80, 60, 40]) }])
+const block = drawing({ viewBox: frame([mark]), label: "Block" }, [mark])
+// frame([mark]) is [-96, -115, 192, 178]
+```
+
 ## Style parts
 
 `view(camera, parts, { light, fade })` takes solids, wires and [surfaces](#draw-on-a-part) together. Every solid can cover every other part.

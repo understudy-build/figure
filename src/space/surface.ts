@@ -1,5 +1,17 @@
 import type { Point, Point3 } from "../geometry.ts"
-import { fontSize, path, width } from "../marks.ts"
+import { path } from "../marks.ts"
+import {
+  apply,
+  corners,
+  ellipse,
+  enter,
+  outlines,
+  root,
+  straight,
+  type Matrix,
+  type Piece,
+  type Scope,
+} from "../outline.ts"
 import { element, group, type Attributes, type Mark, type Renderer } from "../svg.ts"
 import type { Tone } from "../theme.ts"
 import type { Camera } from "./camera.ts"
@@ -12,19 +24,7 @@ type Scene = { camera: Camera; eye: Covers; tolerance: number }
 /** A part that draws itself, so a view without one leaves this module out of the bundle. */
 export type Surface = { readonly draw: (scene: Scene) => Mark }
 
-type Matrix = readonly [a: number, b: number, c: number, d: number, e: number, f: number]
-/** What a mark inherits from the groups around it. */
-type Scope = {
-  matrix: Matrix
-  fill: boolean
-  stroke: boolean
-  size: number
-  anchor: string
-  baseline: string
-}
 type Draw = (scope: Scope) => Mark[]
-/** One piece of a path, from t = 0 to t = 1. */
-type Piece = { at: (t: number) => Point; straight: boolean }
 type Spot = { at: Point3; seen: Point3 | undefined }
 /** A page position, perhaps with its nearness after it. */
 type Flat = readonly [x: number, y: number, ...rest: number[]]
@@ -36,268 +36,8 @@ const speck = 0.35
 // Part of a label's box that has to be in view, so rounding never hides a whole label.
 const whole = 0.999
 
-const identity: Matrix = [1, 0, 0, 1, 0, 0]
-const compose = ([a, b, c, d, e, f]: Matrix, [g, h, i, j, k, l]: Matrix): Matrix => [
-  a * g + c * h,
-  b * g + d * h,
-  a * i + c * j,
-  b * i + d * j,
-  a * k + c * l + e,
-  b * k + d * l + f,
-]
-const apply = ([a, b, c, d, e, f]: Matrix, [x, y]: Point): Point => [
-  a * x + c * y + e,
-  b * x + d * y + f,
-]
 const short = (value: number) => Math.round(value * 100) / 100
 const fine = (value: number) => Math.round(value * 1e5) / 1e5
-
-function finite(values: readonly number[], what: string): readonly number[] {
-  if (!values.every(Number.isFinite)) throw new RangeError("Expected finite numbers in " + what)
-  return values
-}
-
-const radians = (degrees: number) => (degrees * Math.PI) / 180
-/** Each SVG transform function, from its numbers. */
-const transforms: Record<string, (n: readonly number[]) => Matrix> = {
-  matrix(n) {
-    const [a, b, c, d, e, f] = n
-    if (n.length !== 6) throw new TypeError("Expected six numbers in matrix()")
-    return [a!, b!, c!, d!, e!, f!]
-  },
-  translate: ([x = 0, y = 0]) => [1, 0, 0, 1, x, y],
-  scale: ([x = 1, y = x]) => [x, 0, 0, y, 0, 0],
-  rotate([angle = 0, x = 0, y = 0]) {
-    const c = Math.cos(radians(angle)),
-      s = Math.sin(radians(angle))
-    return [c, s, -s, c, x - c * x + s * y, y - s * x - c * y]
-  },
-  skewX: ([angle = 0]) => [1, 0, Math.tan(radians(angle)), 1, 0, 0],
-  skewY: ([angle = 0]) => [1, Math.tan(radians(angle)), 0, 1, 0, 0],
-}
-
-function transform(value: string): Matrix {
-  const calls = /\s*(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)\s*,?/gy
-  if (value.replace(calls, "").trim())
-    throw new TypeError("Cannot read the transform " + JSON.stringify(value))
-  let matrix = identity
-  for (const [, name, list] of value.matchAll(calls))
-    matrix = compose(
-      matrix,
-      transforms[name!]!(
-        finite(
-          list!
-            .split(/[\s,]+/)
-            .filter(Boolean)
-            .map(Number),
-          "a transform",
-        ),
-      ),
-    )
-  return matrix
-}
-
-const straight = (a: Point, b: Point): Piece => ({
-  straight: true,
-  at: (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
-})
-const cubic = ([x0, y0]: Point, [x1, y1]: Point, [x2, y2]: Point, [x3, y3]: Point): Piece => ({
-  straight: false,
-  at(t) {
-    const s = 1 - t
-    const a = s * s * s,
-      b = 3 * s * s * t,
-      c = 3 * s * t * t,
-      d = t * t * t
-    return [a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3]
-  },
-})
-const quadratic = (p: Point, q: Point, r: Point): Piece =>
-  cubic(
-    p,
-    [p[0] + ((q[0] - p[0]) * 2) / 3, p[1] + ((q[1] - p[1]) * 2) / 3],
-    [r[0] + ((q[0] - r[0]) * 2) / 3, r[1] + ((q[1] - r[1]) * 2) / 3],
-    r,
-  )
-const ellipse = (
-  [cx, cy]: Point,
-  {
-    rx,
-    ry,
-    tilt,
-    from,
-    sweep,
-  }: { rx: number; ry: number; tilt: number; from: number; sweep: number },
-): Piece => {
-  const c = Math.cos(tilt),
-    s = Math.sin(tilt)
-  return {
-    straight: false,
-    at(t) {
-      const angle = from + sweep * t
-      const x = rx * Math.cos(angle),
-        y = ry * Math.sin(angle)
-      return [cx + c * x - s * y, cy + s * x + c * y]
-    },
-  }
-}
-
-const angle = (ax: number, ay: number, bx: number, by: number) =>
-  Math.atan2(ax * by - ay * bx, ax * bx + ay * by)
-
-/** The endpoint form of an SVG arc, as the SVG specification converts it to a center. */
-function arc(
-  from: Point,
-  to: Point,
-  {
-    rx,
-    ry,
-    tilt,
-    large,
-    sweep,
-  }: { rx: number; ry: number; tilt: number; large: boolean; sweep: boolean },
-): Piece | undefined {
-  if (from[0] === to[0] && from[1] === to[1]) return undefined
-  rx = Math.abs(rx)
-  ry = Math.abs(ry)
-  if (!rx || !ry) return straight(from, to)
-  const c = Math.cos(radians(tilt)),
-    s = Math.sin(radians(tilt))
-  const hx = (from[0] - to[0]) / 2,
-    hy = (from[1] - to[1]) / 2
-  const x = c * hx + s * hy,
-    y = -s * hx + c * hy
-  const excess = (x * x) / (rx * rx) + (y * y) / (ry * ry)
-  if (excess > 1) {
-    rx *= Math.sqrt(excess)
-    ry *= Math.sqrt(excess)
-  }
-  const num = rx * rx * ry * ry - rx * rx * y * y - ry * ry * x * x
-  const den = rx * rx * y * y + ry * ry * x * x
-  const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / den))
-  const ux = (k * rx * y) / ry,
-    uy = (-k * ry * x) / rx
-  const center: Point = [
-    c * ux - s * uy + (from[0] + to[0]) / 2,
-    s * ux + c * uy + (from[1] + to[1]) / 2,
-  ]
-  const start = angle(1, 0, (x - ux) / rx, (y - uy) / ry)
-  let turn = angle((x - ux) / rx, (y - uy) / ry, (-x - ux) / rx, (-y - uy) / ry)
-  if (!sweep && turn > 0) turn -= 2 * Math.PI
-  if (sweep && turn < 0) turn += 2 * Math.PI
-  return ellipse(center, { rx, ry, tilt: radians(tilt), from: start, sweep: turn })
-}
-
-/** Read SVG path data into subpaths: M L H V C S Q T A Z, absolute and relative. */
-function outlines(d: string): Piece[][] {
-  const list: Piece[][] = []
-  let i = 0
-  const read = (pattern: RegExp) => {
-    pattern.lastIndex = i
-    const found = pattern.exec(d)
-    if (found) i = pattern.lastIndex
-    return found?.[1]
-  }
-  const fail = () => new TypeError("Cannot read path data at " + JSON.stringify(d.slice(i, i + 16)))
-  const number = () => {
-    const found = read(/[\s,]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/y)
-    if (found === undefined) throw fail()
-    return finite([Number(found)], "path data")[0]!
-  }
-  const flag = () => {
-    const found = read(/[\s,]*([01])/y)
-    if (found === undefined) throw fail()
-    return found === "1"
-  }
-  let command = "",
-    current: Point = [0, 0],
-    start: Point = [0, 0]
-  // The control point a smooth curve reflects, kept only right after a curve of its kind.
-  let cubicControl: Point | undefined, quadraticControl: Point | undefined
-  let outline: Piece[] | undefined
-  const draw = (piece: Piece | undefined, end: Point) => {
-    if (piece) {
-      if (!outline) list.push((outline = []))
-      outline.push(piece)
-    }
-    current = end
-  }
-  for (;;) {
-    const letter = read(/[\s,]*([MmLlHhVvCcSsQqTtAaZz])/y)
-    if (letter) command = letter
-    else if (/^[\s,]*$/.test(d.slice(i))) break
-    else if (!command || command === "Z" || command === "z") throw fail()
-    else if (command === "M") command = "L"
-    else if (command === "m") command = "l"
-    const [bx, by] = command === command.toLowerCase() ? current : [0, 0]
-    const point = (): Point => [bx + number(), by + number()]
-    const was = { cubicControl, quadraticControl }
-    cubicControl = quadraticControl = undefined
-    switch (command.toUpperCase()) {
-      case "M":
-        start = current = point()
-        outline = undefined
-        break
-      case "L": {
-        const end = point()
-        draw(straight(current, end), end)
-        break
-      }
-      case "H": {
-        const end: Point = [bx + number(), current[1]]
-        draw(straight(current, end), end)
-        break
-      }
-      case "V": {
-        const end: Point = [current[0], by + number()]
-        draw(straight(current, end), end)
-        break
-      }
-      case "C":
-      case "S": {
-        const first: Point =
-          command.toUpperCase() === "C"
-            ? point()
-            : was.cubicControl
-              ? [2 * current[0] - was.cubicControl[0], 2 * current[1] - was.cubicControl[1]]
-              : current
-        const second = point(),
-          end = point()
-        draw(cubic(current, first, second, end), end)
-        cubicControl = second
-        break
-      }
-      case "Q":
-      case "T": {
-        const control: Point =
-          command.toUpperCase() === "Q"
-            ? point()
-            : was.quadraticControl
-              ? [2 * current[0] - was.quadraticControl[0], 2 * current[1] - was.quadraticControl[1]]
-              : current
-        const end = point()
-        draw(quadratic(current, control, end), end)
-        quadraticControl = control
-        break
-      }
-      case "A": {
-        const rx = number(),
-          ry = number(),
-          tilt = number(),
-          large = flag(),
-          sweep = flag()
-        const end = point()
-        draw(arc(current, end, { rx, ry, tilt, large, sweep }), end)
-        break
-      }
-      default:
-        if (current[0] !== start[0] || current[1] !== start[1])
-          draw(straight(current, start), start)
-        outline = undefined
-    }
-  }
-  return list
-}
 
 /** Cut a closed loop down to where height is positive. */
 function clip<P extends object>(
@@ -437,13 +177,6 @@ function rest(attrs: Attributes, keep: readonly string[] = []): Record<string, s
   for (const [key, value] of Object.entries(attrs))
     if (keep.includes(key) || !/^(d|x|y|x1|y1|x2|y2|cx|cy|r|transform)$/.test(key)) out[key] = value
   return out
-}
-
-/** Font size in units, from a number or the last length in a CSS value. */
-function size(value: string | number): number {
-  if (typeof value === "number") return value
-  const found = /(\d*\.?\d+)(?:px)?[\s)]*$/.exec(value)
-  return found ? Number(found[1]) : 13
 }
 
 /**
@@ -628,22 +361,10 @@ function project(
 
   function label(value: string, scope: Scope, attrs: Attributes): Mark[] {
     const anchor: Point = [Number(attrs["x"] ?? 0), Number(attrs["y"] ?? 0)]
-    finite(anchor, "a label")
     const map = (local: Point) => apply(scope.matrix, local)
-    const across = width(value, scope.size)
-    const x0 =
-      anchor[0] - (scope.anchor === "middle" ? across / 2 : scope.anchor === "end" ? across : 0)
-    const y0 = anchor[1] - scope.size * (scope.baseline === "central" ? 0.5 : 0.8)
-    const corners = (
-      [
-        [x0, y0],
-        [x0 + across, y0],
-        [x0 + across, y0 + scope.size],
-        [x0, y0 + scope.size],
-      ] as const
-    ).map((corner) => lift(map(corner)))
-    if (corners.some((corner) => camera.clearance(corner) <= 0)) return []
-    const box = corners.map(camera.see)
+    const lifted = corners(value, attrs, scope).map((corner) => lift(map(corner)))
+    if (lifted.some((corner) => camera.clearance(corner) <= 0)) return []
+    const box = lifted.map(camera.see)
     const found = over([box])
     if (!found) return []
     if (found.covers.length) {
@@ -687,26 +408,11 @@ function project(
     for (const name of ["clip-path", "mask"])
       if (attrs[name] !== undefined)
         throw new TypeError("Cannot draw " + name + " on a surface, found on <" + tag + ">")
-    const enter = (scope: Scope): Scope => {
-      const paint = (name: string, inherited: boolean) =>
-        attrs[name] === undefined ? inherited : String(attrs[name]).trim() !== "none"
-      return {
-        matrix:
-          attrs["transform"] === undefined
-            ? scope.matrix
-            : compose(scope.matrix, transform(String(attrs["transform"]))),
-        fill: paint("fill", scope.fill),
-        stroke: paint("stroke", scope.stroke),
-        size: attrs["font-size"] === undefined ? scope.size : size(attrs["font-size"]),
-        anchor: String(attrs["text-anchor"] ?? scope.anchor),
-        baseline: String(attrs["dominant-baseline"] ?? scope.baseline),
-      }
-    }
     const number = (name: string) => Number(attrs[name] ?? 0)
     if (tag === "g") {
       if (typeof children === "string") throw new TypeError("Expected marks in a group")
       return (scope) => {
-        const inner = enter(scope)
+        const inner = enter(scope, attrs)
         return [
           group(
             children.flatMap((child) => child(inner)),
@@ -718,7 +424,7 @@ function project(
     if (tag === "text") {
       if (typeof children !== "string")
         throw new TypeError("A label on a surface takes plain text, not other tags")
-      return (scope) => label(children, enter(scope), attrs)
+      return (scope) => label(children, enter(scope, attrs), attrs)
     }
     const outline =
       tag === "path"
@@ -735,16 +441,8 @@ function project(
             : undefined
     if (!outline) throw new TypeError("Cannot draw <" + tag + "> on a surface")
     const shapes = outline()
-    return (scope) => shape(shapes, enter(scope), attrs)
+    return (scope) => shape(shapes, enter(scope, attrs), attrs)
   }
 
-  const root: Scope = {
-    matrix: identity,
-    fill: false,
-    stroke: true,
-    size: fontSize,
-    anchor: "start",
-    baseline: "auto",
-  }
   return marks.flatMap((mark) => mark(read)(root))
 }

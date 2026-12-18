@@ -220,6 +220,27 @@ The core entry point has no dependencies and touches no DOM, so it runs in Node,
 
 `drawing` returns a `Mark`, and the same mark goes to `toElement` from `@understudy-build/figure/dom` to mount it in a page, or to `<Fig.Figure drawing={ruler} />` to render it in an app. See the [framework and core guide](docs/frameworks.md).
 
+## Frame a drawing
+
+```ts
+import { dimension, drawing, frame, scale } from "@understudy-build/figure"
+
+const marks = [
+  scale({ kind: "linear", from: [40, 90], length: 480, steps: 96, major: 8 }),
+  dimension([40, 90], { to: [280, 90], offset: -50, label: "48 ms" }),
+]
+
+const ruler = drawing({ viewBox: frame(marks), label: "Delay of 48 ms" }, marks)
+// frame(marks) is [23, 15, 514, 106]
+```
+
+`frame` measures the marks and returns the `viewBox` that holds them, on whole units, with a `margin` of 16 around them: `frame(marks, { margin: 40 })` leaves more. Nothing is cut off and no extent is guessed.
+
+- A line counts with its stroke width, and a clipped group such as `detail` counts as its lens.
+- A label counts as a box 0.6 of its font size wide per character. That is exact for a monospace font and a little wide for most others.
+- A [3D view](docs/space.md#set-up-the-camera) is a mark too, so its camera can keep the default `origin`.
+- An animated drawing needs one frame for all its moments: [pass the marks of several together](docs/animation.md#hold-the-frame-still).
+
 ## Primitives and geometry
 
 | To draw                                  | Use                                                         |
@@ -243,6 +264,7 @@ Pass `tone`, `stroke`, `strokeWidth`, `fill`, and `opacity` directly on primitiv
 Figure validates inputs at render time:
 
 - `RangeError`: non-finite coordinates or numbers, non-positive lengths, radii, zooms, or viewBox dimensions, or non-integer/non-positive scale `steps` and `major`.
+- `RangeError` from `frame`: marks that draw no shape or label, or a negative `margin`.
 - `TypeError`: invalid SVG tag or attribute names, malformed `Detail` IDs, or passing `drawing` alongside `viewBox`, `label`, `attrs`, or children on `Figure`.
 
 Pass untrusted user input only as labels or text content. `toSvg` escapes text and quoted attribute values, not arbitrary SVG semantics; keep tag names, attribute names, and path data under application control and cap user-supplied `steps`.

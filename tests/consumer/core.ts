@@ -27,6 +27,10 @@ const part: space.Body = { solid: space.box([20, 20, 20]), shade: true }
 const { mark, sees }: space.View = space.view(space.camera({ origin: [40, 35] }), [part])
 const seen: boolean = sees([10, 10, 20])
 if (!seen || !fig.toSvg(mark).includes("<path")) throw new Error("No solid in the drawing")
+const framed: fig.ViewBox = fig.frame([mark], { margin: 8 })
+if (!(framed[2] > 0)) throw new Error("No frame around the view")
+// @ts-expect-error a frame takes a list of marks
+fig.frame(mark)
 // @ts-expect-error a part is a solid or a set of wires
 space.view(space.camera(), [{ shade: true }])
 
