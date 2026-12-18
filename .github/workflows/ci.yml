@@ -48,4 +48,5 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm frames "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" ${{ matrix.shard }}
+      # The PR checkout is the merge commit. Its first parent is the target branch.
+      - run: pnpm frames HEAD^1 HEAD ${{ matrix.shard }}
