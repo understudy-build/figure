@@ -140,7 +140,12 @@ async function compare(names, { entries, dirs }) {
         lines.push(`| ${label} | | | New (not compared) |`)
         continue
       }
-      rows.push({ name, status: "Compared", base: result.base, head: result.head })
+      rows.push({
+        name,
+        status: result.slower ? "Slower" : "Pass",
+        base: result.base,
+        head: result.head,
+      })
       summarize(label, result)
     } catch (error) {
       console.error(error)
@@ -149,12 +154,25 @@ async function compare(names, { entries, dirs }) {
       lines.push(`| ${label} | | | Error |`)
     }
   }
-  const mean = aggregate(
-    rows.filter((row) => row.status === "Compared").map((row) => row.head / row.base),
-  )
+  const ratios = rows.filter((row) => row.base).map((row) => row.head / row.base)
+  const mean = aggregate(ratios)
   if (mean) summarize("Geometric mean", mean)
   else lines.push("| Geometric mean | | | Fewer than three comparisons |")
-  if (process.env.FRAME_RESULTS) writeFileSync(process.env.FRAME_RESULTS, JSON.stringify(rows))
+  // The comment job formats this file and decides nothing, so the limits live in one place.
+  if (process.env.FRAME_RESULTS)
+    writeFileSync(
+      process.env.FRAME_RESULTS,
+      JSON.stringify({
+        limit,
+        groupLimit: shardLimit,
+        scenes: rows,
+        mean: {
+          count: ratios.length,
+          ...(mean && { ratio: mean.ratio }),
+          status: !mean ? "Too few comparisons" : mean.slower ? "Slower" : "Pass",
+        },
+      }),
+    )
   const report = lines.join("\n") + "\n"
   console.log(report)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report)

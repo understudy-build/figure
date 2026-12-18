@@ -86,25 +86,34 @@ jobs:
             const marker = "<!-- figure-drawing-time -->"
             const cell = text => text.replace(/[^a-zA-Z0-9 -]/gu, c => `&#${c.codePointAt(0)};`)
             const time = ms => Number.isFinite(ms) && ms > 0
+            // The benchmark jobs decide every result. This job only checks and formats them.
             function scene({ name, status, base, head }) {
               if (typeof name !== "string" || !name.trim()) throw Error("Missing scene name")
               const label = cell(name)
               if (status === "New" || status === "Error") return { label, status }
-              if (status !== "Compared" || !time(base) || !time(head) || !time(head / base))
+              if ((status !== "Pass" && status !== "Slower") || !time(base) || !time(head))
                 throw Error("Invalid frame times")
-              const ratio = head / base
-              return { label, base, head, ratio, status: ratio > 1.2 ? "Slower" : "Pass" }
+              return { label, base, head, ratio: head / base, status }
             }
 
-            function mean(label, rows) {
-              const compared = rows.filter(row => row.ratio)
-              const count = compared.length
-              if (!count) return { label, count, status: "No comparisons" }
-              const ratio = Math.exp(compared.reduce((sum, row) => sum + Math.log(row.ratio), 0) / count)
-              const status = label === "Overall" ? "For reference"
-                : count < 3 ? "Too few comparisons"
-                : ratio > 1.05 ? "Slower" : "Pass"
+            function mean(label, { count, ratio, status }) {
+              const known = ["Pass", "Slower", "Too few comparisons"].includes(status)
+              if (!known || !Number.isInteger(count) || (ratio !== undefined && !time(ratio)))
+                throw Error("Invalid mean")
               return { label, count, ratio, status }
+            }
+
+            function overall(rows) {
+              const ratios = rows.filter(row => row.ratio).map(row => row.ratio)
+              const count = ratios.length
+              if (!count) return { label: "Overall", count, status: "No comparisons" }
+              const ratio = Math.exp(ratios.reduce((sum, value) => sum + Math.log(value), 0) / count)
+              return { label: "Overall", count, ratio, status: "For reference" }
+            }
+
+            function margin(factor) {
+              if (!time(factor)) throw Error("Invalid limit")
+              return Math.round((factor - 1) * 100) + "%"
             }
 
             function change(ratio) {
@@ -115,13 +124,17 @@ jobs:
 
             const scenes = []
             const means = []
+            let limits
             for (const group of [1, 2, 3, 4]) {
               const label = `Group ${group}`
               try {
                 const file = `${process.env.RUNNER_TEMP}/reports/frames-${group}/frames.json`
-                const rows = JSON.parse(fs.readFileSync(file, "utf8")).map(scene)
+                const report = JSON.parse(fs.readFileSync(file, "utf8"))
+                const rows = report.scenes.map(scene)
                 if (!rows.length) throw Error("Empty group")
-                means.push(mean(label, rows))
+                const average = mean(label, report.mean)
+                limits ??= `A scene fails if it takes more than ${margin(report.limit)} longer on the PR. A group fails if its scenes are more than ${margin(report.groupLimit)} slower on average, with at least three scenes compared.`
+                means.push(average)
                 scenes.push(...rows.map(row => ({ ...row, group })))
               } catch {
                 means.push({ label, count: 0, status: "No results" })
@@ -131,7 +144,7 @@ jobs:
               const names = [...means, ...scenes].filter(row => row.status === status).map(row => row.label)
               return names.length ? [`**${status}** ${names.join(", ")}`] : []
             })
-            means.push(mean("Overall", scenes))
+            means.push(overall(scenes))
             const priority = row => row.status === "Pass" ? 1 : 0
             const table = scenes.sort((a, b) => priority(a) - priority(b)).map(row => {
               const { label, group, base, head, ratio, status } = row
@@ -143,7 +156,7 @@ jobs:
             const body = [
               verdict.join(" · ") || "**Drawing passed**",
               "",
-              "Scenes run in four parallel groups. A scene fails if it takes more than 20% longer on the PR. A group fails if its scenes are more than 5% slower on average, with at least three scenes compared.",
+              ["Scenes run in four parallel groups.", limits].filter(Boolean).join(" "),
               "",
               "| Geometric mean | Scenes compared | Change | Result |",
               "|---|---:|---:|---|",
