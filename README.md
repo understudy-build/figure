@@ -239,6 +239,22 @@ Storybook also includes interactive framework comparisons, theme sheets, and Mot
 - `pnpm test-storybook`: build Storybook and run Playwright tests (run `pnpm exec playwright install chromium` once first).
 - `pnpm exec changeset`: record a changeset for release.
 
+### Compare drawing time
+
+Run `pnpm frames origin/main HEAD` after installing dependencies. Replace the two refs with any local commits. Each build uses its commit’s `src` and the same scenes and dependencies from your checkout. Uncommitted library changes do not count.
+
+CI compares the pull request’s merge result with its first parent, the tip of the target branch. Both builds include changes already on that branch. Scenes run in four parallel groups. Append a number from 1 to 4 to the local command to repeat one group.
+
+Each scene runs separately in Node at 0%, 37% and 71% of its timeline, including SVG serialization. The suite covers every orbit study and two grid sizes for boxes and turned pins, each with edges, shading or dots. **New (not compared)** means the candidate rendered all three frames but the base could not build, load or draw that scene. The log shows the base error. A candidate error fails the job. Other scenes still run.
+
+Each trial runs twice with fresh workers so each build starts first once. After four warmup pairs, the builds take turns going first. Each run keeps the frame times from the middle of nine pairs ranked by candidate/base ratio. The trial combines the two runs with a geometric mean to balance the cost of starting first.
+
+The job summary shows the median of three trials per scene. A group fails if any scene takes over 20% longer or if the geometric mean of its scene ratios exceeds 1.07. The mean gives each scene equal weight and requires at least three comparisons.
+
+On pull requests from this repository, CI updates one comment after each push. It shows the mean change and scene count for each group, then the frame times from each scene’s median trial. Slower and new scenes come first. Milliseconds depend on the runner, so compare the percentages. The overall mean covers all compared scenes and does not affect the verdict.
+
+If a group has no results, the comment names it and reports the other groups. Fork and Dependabot pull requests keep the job summaries and skip the comment.
+
 ## License
 
 MIT
