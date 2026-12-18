@@ -241,6 +241,36 @@ const ruler = drawing({ viewBox: frame(marks), label: "Delay of 48 ms" }, marks)
 - A [3D view](docs/space.md#set-up-the-camera) is a mark too, so its camera can keep the default `origin`.
 - An animated drawing needs one frame for all its moments: [pass the marks of several together](docs/animation.md#hold-the-frame-still).
 
+## Check the labels
+
+```ts
+import { check, dimension, leader, path, text } from "@understudy-build/figure"
+
+const marks = [
+  path("M40 120H360"),
+  dimension([40, 120], { to: [70, 120], label: "30 mm", offset: -30 }),
+  text("pivot", { at: [200, 120] }),
+  leader([360, 120], { to: [400, 150], label: "free end" }),
+]
+
+check(marks, { viewBox: [0, 0, 420, 200] })
+// [
+//   { kind: "crossed", label: "30 mm", at: [55, 90] },
+//   { kind: "crossed", label: "pivot", at: [200, 120] },
+//   { kind: "outside", label: "free end", at: [437.2, 150] },
+// ]
+```
+
+`check` lists the labels a reader cannot read whole, with the middle of each. An empty list is a pass, so `expect(check(marks, { viewBox })).toEqual([])` holds a figure to it in a test, and a script can print the list before anyone looks at a rendering.
+
+| Kind      | The label                                                                    |
+| --------- | ---------------------------------------------------------------------------- |
+| `outside` | Reaches past the `viewBox`. Skipped when no `viewBox` is passed              |
+| `crossed` | Has a stroked line running through it, such as a span tighter than its label |
+| `overlap` | Shares space with a later label, named in `other`                            |
+
+A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on each side so a line may touch it. Marks under a clip path are left out. `check` only reports: Figure never moves a label for you, since one that dodged its neighbors would jump from frame to frame in an animation.
+
 ## Primitives and geometry
 
 | To draw                                  | Use                                                         |
