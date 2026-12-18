@@ -54,7 +54,7 @@ jobs:
           git rev-parse HEAD^1:src HEAD:src
           git diff --exit-code HEAD^1 HEAD -- src
           sed -e 's/const head = start(files.head)/const base = start(files.base)/' \
-              -e 's/^  let base$/  let head/' \
+              -e '1,90s/^  let base$/  let head/' \
               -e 's/^    await batch(head, 1)$/    let ms = await batch(base, 1)/' \
               -e 's/^    base = start(files.base)$/    head = start(files.head)/' \
               -e '/^    let ms$/d' \
