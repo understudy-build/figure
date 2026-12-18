@@ -4,6 +4,7 @@ import { appendFileSync, mkdtempSync, rmSync } from "node:fs"
 import { Worker } from "node:worker_threads"
 
 import { build } from "./build.mjs"
+import { limit, median, trials, verdict } from "./timing.ts"
 
 const shards = [
   [
@@ -44,10 +45,6 @@ const shards = [
   ],
 ]
 
-function median(values) {
-  return values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
-}
-
 async function batch(worker, options) {
   worker.postMessage(options, [])
   const [time] = await once(worker, "message")
@@ -59,6 +56,7 @@ async function sample(name, { base, head }) {
   for (let i = 0; i < 4; i++) {
     const ms = await batch(base, options)
     await batch(head, options)
+    // Aim for 21 ms across the three frames, even on the smallest grids.
     options.cycles = Math.max(1, Math.ceil(7 / ms))
   }
   const ratios = []
@@ -73,7 +71,7 @@ async function sample(name, { base, head }) {
 
 async function compare(files, names) {
   const results = new Map(names.map((name) => [name, []]))
-  for (let trial = 0; trial < 3; trial++) {
+  for (let trial = 0; trial < trials; trial++) {
     const [base, head] = files.map(
       (workerData) => new Worker(new URL("./worker.mjs", import.meta.url), { workerData }),
     )
@@ -90,15 +88,16 @@ async function compare(files, names) {
   const lines = [
     "### Drawing time",
     "",
+    `A scene fails above ${limit}× base time in at least two of three trials.`,
+    "",
     "| Scene | Head / base | Change | Result |",
     "|---|---:|---:|---|",
   ]
-  for (const [name, trials] of results) {
-    const ratio = median(trials)
-    const failed = ratio > 1.2
-    if (failed) process.exitCode = 1
+  for (const [name, measurements] of results) {
+    const { ratio, slower } = verdict(measurements)
+    if (slower) process.exitCode = 1
     lines.push(
-      `| ${name} | ${ratio.toFixed(4)} | ${((ratio - 1) * 100).toFixed(1)}% | ${failed ? "Slower" : "Pass"} |`,
+      `| ${name} | ${ratio.toFixed(4)} | ${((ratio - 1) * 100).toFixed(1)}% | ${slower ? "Slower" : "Pass"} |`,
     )
   }
   const report = lines.join("\n") + "\n"
@@ -107,16 +106,20 @@ async function compare(files, names) {
 }
 
 const [base, head, shard] = process.argv.slice(2)
-if (!base || !head) throw new Error("Usage: pnpm frames <base> <head> [shard]")
+const selected = shards.filter((_, i) => shard === undefined || shard === String(i + 1))
+if (!base || !head || !selected.length)
+  throw new Error(`Usage: pnpm frames <base> <head> [1-${shards.length}]`)
 process.env.NODE_ENV = "production"
 const dir = mkdtempSync("node_modules/.frames-")
 try {
   const files = [await build(base, dir + "/base"), await build(head, dir + "/head")]
   const { scenes } = await import(files[1])
-  for (const name of scenes.keys())
-    if (!shards.flat().includes(name)) throw new Error(`Assign ${name} to a shard`)
-  for (const [i, names] of shards.entries())
-    if (!shard || Number(shard) === i + 1) await compare(files, names)
+  const scheduled = shards.flat()
+  for (const name of scenes.keys()) {
+    if (scheduled.filter((scene) => scene === name).length !== 1)
+      throw new Error(`Assign ${name} to exactly one shard`)
+  }
+  for (const names of selected) await compare(files, names)
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
