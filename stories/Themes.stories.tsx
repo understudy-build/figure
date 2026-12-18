@@ -62,10 +62,10 @@ function instrument(angle: number) {
     fig.path("M446 247H692"),
     fig.scale({ kind: "linear", from: [446, 247], length: 246, steps: 60, major: 5 }),
     fig.dimension([446, 247], { to: [692, 247], offset: 61, label: "360°" }),
-    fig.point([446 + (angle / 360) * 246, 247], { radius: 5, attrs: { tone: "accent" } }),
-    fig.text("0°", { at: [446, 223], attrs: { tone: "muted" } }),
-    fig.text("180°", { at: [569, 223], attrs: { tone: "muted" } }),
-    fig.text("360°", { at: [692, 223], attrs: { tone: "muted" } }),
+    fig.point([446 + (angle / 360) * 246, 247], { radius: 5, tone: "accent" }),
+    fig.text("0°", { at: [446, 223], tone: "muted" }),
+    fig.text("180°", { at: [569, 223], tone: "muted" }),
+    fig.text("360°", { at: [692, 223], tone: "muted" }),
   ])
 }
 

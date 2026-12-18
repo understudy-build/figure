@@ -216,7 +216,7 @@ const svg = toSvg(ruler, { theme: paper })
 // <svg fill="none" color="#191918" … viewBox="0 0 560 130" role="img" aria-label="Delay of 48 ms">…</svg>
 ```
 
-The core entry point has no dependencies and touches no DOM, so it runs in Node, a worker or an edge function. It exports every primitive as a lower-case function (`Fig.Dimension` is `dimension`) and `drawing` in place of `Fig.Figure`. A standalone file cannot read page CSS: pass a full preset and `toSvg` writes its colors, weights and fonts as plain values, which rasterizers such as resvg and `sharp` draw as a browser does.
+The core entry point has no dependencies and touches no DOM, so it runs in Node, a worker or an edge function. It exports every primitive as a lower-case function with the component's props as its options (`Fig.Dimension` is `dimension`) and `drawing` in place of `Fig.Figure`. A standalone file cannot read page CSS: pass a full preset and `toSvg` writes its colors, weights and fonts as plain values, which rasterizers such as resvg and `sharp` draw as a browser does.
 
 `drawing` returns a `Mark`, and the same mark goes to `toElement` from `@understudy-build/figure/dom` to mount it in a page, or to `<Fig.Figure drawing={ruler} />` to render it in an app. See the [framework and core guide](docs/frameworks.md).
 
@@ -289,13 +289,13 @@ A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on e
 
 ## Styling, validation, and safety
 
-Pass `tone`, `stroke`, `strokeWidth`, `fill`, and `opacity` directly on primitives. For other SVG attributes, pass their SVG names in `attrs`, such as `attrs={{ "stroke-dasharray": "4 5" }}`.
+Pass `tone`, `stroke`, `strokeWidth`, `fill`, and `opacity` directly on primitives, as props on a component and as options on a core mark: `<Fig.Arrow from={a} to={b} tone="accent" strokeWidth={2} />` is `arrow(a, { to: b, tone: "accent", strokeWidth: 2 })`. For other SVG attributes, pass their SVG names in `attrs`, such as `attrs={{ "stroke-dasharray": "4 5" }}`.
 
 Figure validates inputs at render time:
 
 - `RangeError`: non-finite coordinates or numbers, non-positive lengths, radii, zooms, or viewBox dimensions, or non-integer/non-positive scale `steps` and `major`.
 - `RangeError` from `frame`: marks that draw no shape or label, or a negative `margin`.
-- `TypeError`: invalid SVG tag or attribute names, malformed `Detail` IDs, or passing `drawing` alongside `viewBox`, `label`, `attrs`, or children on `Figure`.
+- `TypeError`: an option a core mark does not take, such as `"stroke-width"` outside `attrs`, invalid SVG tag or attribute names, malformed `Detail` IDs, or passing `drawing` alongside `viewBox`, `label`, `attrs`, or children on `Figure`.
 
 Pass untrusted user input only as labels or text content. `toSvg` escapes text and quoted attribute values, not arbitrary SVG semantics; keep tag names, attribute names, and path data under application control and cap user-supplied `steps`.
 

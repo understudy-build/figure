@@ -55,7 +55,7 @@ const window = space.surface(
       [
         fig.path(`M${-w} -54H${w}M-70 -54V${l}M24 -54V${l}`),
         ...[0, 1, 2].map((i) =>
-          fig.point([i * 8 - 102, -61.5], { radius: 2, open: true, attrs: { fill: "none" } }),
+          fig.point([i * 8 - 102, -61.5], { radius: 2, open: true, fill: "none" }),
         ),
       ],
       { opacity: 0.6 },
@@ -167,7 +167,7 @@ export function Stage({ progress, turn }: { progress: number; turn: Turn }) {
       ...[top, 150].map((height) =>
         space.surface(
           (height === top ? [96, 52] : [16, 10]).map((radius) =>
-            fig.point([8, 0], { radius, open: true, attrs: { fill: "none" } }),
+            fig.point([8, 0], { radius, open: true, fill: "none" }),
           ),
           {
             at: [0, 0, height],

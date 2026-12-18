@@ -1,5 +1,5 @@
 import { positive, type Point3 } from "../geometry.ts"
-import { path } from "../marks.ts"
+import { stroke as drawn } from "../marks.ts"
 import { group, type Attributes, type Mark } from "../svg.ts"
 import type { Tone } from "../theme.ts"
 import { sun, type Camera } from "./camera.ts"
@@ -349,7 +349,7 @@ export function view(
           const lighter = depth ? depth.opacity(step) : 1
           const thinner = depth ? depth.weight(step) : 1
           return [
-            path(d, {
+            drawn(d, {
               // Firefox only accepts a product here when it carries a unit.
               "stroke-width":
                 "calc(var(--fig-weight, 1) * " + round(weight * scale * thinner) + "px)",

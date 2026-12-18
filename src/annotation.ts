@@ -1,6 +1,6 @@
 import { coordinates, polar, positive, turn, type Point } from "./geometry.ts"
 import { barb, fontSize, guide, shaft, stroke, point, text, width } from "./marks.ts"
-import { element, group, type Attributes, type Mark } from "./svg.ts"
+import { attributes, element, group, type Mark, type Style } from "./svg.ts"
 
 /** How far a line stops from the label it would otherwise run under. */
 const clear = 2
@@ -8,12 +8,7 @@ const clear = 2
 /** Offset is signed along the local normal. Labels stay upright on reversed spans. */
 export function dimension(
   from: Point,
-  {
-    to,
-    label,
-    offset = 24,
-    attrs,
-  }: { to: Point; label: string; offset?: number; attrs?: Attributes },
+  { to, label, offset = 24, ...style }: Style & { to: Point; label: string; offset?: number },
 ): Mark {
   const dx = to[0] - from[0],
     dy = to[1] - from[1]
@@ -41,7 +36,10 @@ export function dimension(
         },
       }),
     ],
-    { ...attrs, transform: "translate(" + coordinates(from) + ") rotate(" + heading + ")" },
+    {
+      ...attributes(style),
+      transform: "translate(" + coordinates(from) + ") rotate(" + heading + ")",
+    },
   )
 }
 
@@ -53,8 +51,8 @@ export function angle(
     to,
     radius,
     label,
-    attrs,
-  }: { from: number; to: number; radius: number; label: string; attrs?: Attributes },
+    ...style
+  }: Style & { from: number; to: number; radius: number; label: string },
 ): Mark {
   positive(radius, "radius")
   const sweep = to - from
@@ -103,14 +101,14 @@ export function angle(
         },
       }),
     ],
-    attrs,
+    attributes(style),
   )
 }
 
 /** The elbow depends only on the two anchors, never on a font-width estimate. */
 export function leader(
   at: Point,
-  { to, label, attrs }: { to: Point; label: string; attrs?: Attributes },
+  { to, label, ...style }: Style & { to: Point; label: string },
 ): Mark {
   const side = to[0] >= at[0] ? 1 : -1
   const elbow = to[0] - side * Math.min(18, Math.abs(to[0] - at[0]) / 2)
@@ -123,7 +121,7 @@ export function leader(
         attrs: { "text-anchor": side === 1 ? "start" : "end" },
       }),
     ],
-    attrs,
+    attributes(style),
   )
 }
 
@@ -134,15 +132,8 @@ export function detail(
     center,
     radius,
     zoom,
-    attrs,
-  }: {
-    id: string
-    at: Point
-    center: Point
-    radius: number
-    zoom: number
-    attrs?: Attributes
-  },
+    ...style
+  }: Style & { id: string; at: Point; center: Point; radius: number; zoom: number },
   children: readonly Mark[],
 ): Mark {
   if (!/^[a-zA-Z_][\w-]*$/.test(id)) throw new TypeError("Expected a simple SVG id")
@@ -167,6 +158,6 @@ export function detail(
         { transform },
       ),
     ],
-    attrs,
+    attributes(style),
   )
 }

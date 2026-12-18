@@ -44,10 +44,52 @@ it("breaks the arc of an angle under its label", () => {
   // The label is level and the arc runs at 45 degrees there, so its height decides the gap.
   expect(Math.hypot(start[0]! - end[0]!, start[1]! - end[1]!)).toBeCloseTo(24, 0)
 })
-it("styles a core arrow like every other mark", () => {
-  const svg = fig.toSvg(fig.arrow([0, 0], { to: [60, 0], attrs: { tone: "accent" } }))
-  expect(svg).toContain('color="var(--fig-accent, #6948bc)"')
-  expect(svg).toContain("M0 0L60 0")
+const style = { tone: "accent", stroke: "red", strokeWidth: 2, fill: "blue", opacity: 0.5 } as const
+it.each<[string, fig.Mark]>([
+  ["point", fig.point([0, 0], style)],
+  ["guide", fig.guide([0, 0], { to: [60, 0], ...style })],
+  ["arrow", fig.arrow([0, 0], { to: [60, 0], ...style })],
+  ["path", fig.path("M0 0H60", style)],
+  ["text", fig.text("load", { at: [0, 0], ...style })],
+  ["scale", fig.scale({ kind: "linear", from: [0, 0], length: 60, steps: 6, ...style })],
+  ["dimension", fig.dimension([0, 0], { to: [60, 0], label: "6", ...style })],
+  ["angle", fig.angle([0, 0], { from: 0, to: 1, radius: 40, label: "1", ...style })],
+  ["leader", fig.leader([0, 0], { to: [40, 20], label: "pin", ...style })],
+  [
+    "detail",
+    fig.detail({ id: "lens", at: [0, 0], center: [90, 0], radius: 30, zoom: 2, ...style }, []),
+  ],
+])("styles a core %s with the options a component takes as props", (_, mark) => {
+  const [tag] = fig.toSvg(mark).match(/^<[^>]*>/) ?? []
+  expect(tag).toContain('color="var(--fig-accent, #6948bc)"')
+  expect(tag).toContain('stroke="red"')
+  expect(tag).toContain('stroke-width="2"')
+  expect(tag).toContain('fill="blue"')
+  expect(tag).toContain('opacity="0.5"')
+})
+it("lets attrs set any other SVG attribute, and win over an option", () => {
+  const svg = fig.toSvg(
+    fig.path("M0 0H60", {
+      strokeWidth: 2,
+      attrs: { "stroke-width": 3, "stroke-dasharray": "4 5" },
+    }),
+  )
+  expect(svg).toBe('<path d="M0 0H60" stroke-width="3" stroke-dasharray="4 5"></path>')
+})
+it("rejects an option no mark takes, by name", () => {
+  // Untyped scripts reach these calls, where a misplaced SVG attribute used to be dropped.
+  // @ts-expect-error an SVG attribute belongs in attrs
+  expect(() => fig.arrow([0, 0], { to: [60, 0], "stroke-width": 2 })).toThrow(
+    'Unknown option "stroke-width". Pass SVG attributes in attrs',
+  )
+  // @ts-expect-error an SVG attribute belongs in attrs
+  expect(() => fig.path("M0 0H60", { transform: "scale(2)" })).toThrow(TypeError)
+  expect(() =>
+    // @ts-expect-error a scale has no dashes
+    fig.scale({ kind: "linear", from: [0, 0], length: 60, steps: 6, dashed: true }),
+  ).toThrow('Unknown option "dashed"')
+  // @ts-expect-error an option left undefined is no option at all
+  expect(() => fig.point([0, 0], { colour: undefined })).not.toThrow()
 })
 it("magnifies the same marks without changing the source", () => {
   const source = [fig.point([12, 36])]

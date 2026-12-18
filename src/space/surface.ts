@@ -1,5 +1,5 @@
 import type { Point, Point3 } from "../geometry.ts"
-import { path } from "../marks.ts"
+import { stroke as drawn } from "../marks.ts"
 import {
   apply,
   corners,
@@ -350,11 +350,11 @@ function project(
     const out: Mark[] = []
     if (scope.fill) {
       const d = fill(lines, attrs["fill-rule"] === "evenodd")
-      if (d) out.push(path(d, scope.stroke ? { ...own, stroke: "none" } : own))
+      if (d) out.push(drawn(d, scope.stroke ? { ...own, stroke: "none" } : own))
     }
     if (scope.stroke) {
       const d = stroke(lines)
-      if (d) out.push(path(d, scope.fill ? { ...own, fill: "none" } : own))
+      if (d) out.push(drawn(d, scope.fill ? { ...own, fill: "none" } : own))
     }
     return out
   }

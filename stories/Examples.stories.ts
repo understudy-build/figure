@@ -118,8 +118,8 @@ function stack(spread: number, { level, tilt }: { level: number; tilt: number })
         }),
         ...grid,
         fig.path("M" + a + "L" + c + "M" + b + "L" + d, {
-          "stroke-dasharray": "3 5",
           opacity: 0.55,
+          attrs: { "stroke-dasharray": "3 5" },
         }),
         fig.point(c, { radius: selected ? 3.5 : 2 }),
         fig.path("M" + c + "L552 " + row + "H576"),

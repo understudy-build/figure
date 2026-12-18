@@ -68,8 +68,8 @@ function signal(position: number, zoom: number): fig.Mark {
     ...Array.from({ length: 18 }, (_, i) =>
       fig.guide([40 + i * 40, 178], { to: [40 + i * 40, 321] }),
     ),
-    fig.path("M" + trace.join("L"), { "stroke-width": 1.4 }),
-    fig.point(focus, { attrs: { fill: accent } }),
+    fig.path("M" + trace.join("L"), { strokeWidth: 1.4 }),
+    fig.point(focus, { fill: accent }),
     fig.scale({ kind: "linear", from: [40, 321], length: 680, steps: 170, major: 10 }),
     fig.path("M40 321H720"),
   ]
@@ -196,7 +196,7 @@ function cube(angle: number, height: number): fig.Mark {
         ])
       }),
       fig.path("M" + a0 + "L" + b0 + "L" + c0 + "M" + b0 + "L" + top[1], {
-        "stroke-dasharray": "3 5",
+        attrs: { "stroke-dasharray": "3 5" },
       }),
       face([a0, d0, d1, a1], paper),
       face([d0, c0, c1, d1], fine),
