@@ -243,15 +243,17 @@ Storybook also includes interactive framework comparisons, theme sheets, and Mot
 
 Run `pnpm frames origin/main HEAD` after installing dependencies. Replace the two refs with any local commits. Each build uses its commit’s `src` and the same scenes and dependencies from your checkout. Uncommitted library changes do not count.
 
-CI compares the pull request’s merge result with its first parent, the tip of the target branch. Both builds include changes already on that branch. Four shards run in parallel. Append a number from 1 to 4 to the local command to repeat one shard.
+CI compares the pull request’s merge result with its first parent, the tip of the target branch. Both builds include changes already on that branch. Scenes run in four parallel groups. Append a number from 1 to 4 to the local command to repeat one group.
 
 Each scene runs separately in Node at 0%, 37% and 71% of its timeline, including SVG serialization. The suite covers every orbit study and two grid sizes for boxes and turned pins, each with edges, shading or dots. **New (not compared)** means the candidate rendered all three frames but the base could not build, load or draw that scene. The log shows the base error. A candidate error fails the job. Other scenes still run.
 
-After warmup, the builds alternate which runs first. Each trial takes the median candidate/base time ratio of nine pairs. The job summary lists the median of three trials per scene. A shard fails if any scene takes over 20% longer or if the geometric mean of the comparable scene ratios exceeds 1.05. The mean gives each scene equal weight and requires at least three comparisons.
+Each trial runs twice with fresh workers so each build starts first once. After four warmup pairs, the builds take turns going first. Each run keeps the frame times from the middle of nine pairs ranked by candidate/base ratio. The trial combines the two runs with a geometric mean to balance the cost of starting first.
 
-On pull requests from this repository, CI updates one comment after each push. It lists slower and new scenes first, then the remaining results. The two frame times come from the pair that produced the median ratio. Milliseconds depend on the runner, so compare the percentages. The overall geometric mean gives each measured scene equal weight and does not affect the verdict.
+The job summary shows the median of three trials per scene. A group fails if any scene takes over 20% longer or if the geometric mean of its scene ratios exceeds 1.05. The mean gives each scene equal weight and requires at least three comparisons.
 
-If a shard has no results, the comment names it and reports the other shards. Fork and Dependabot pull requests keep the job summaries and skip the comment.
+On pull requests from this repository, CI updates one comment after each push. It shows the mean change and scene count for each group, then the frame times from each scene’s median trial. Slower and new scenes come first. Milliseconds depend on the runner, so compare the percentages. The overall mean covers all compared scenes and does not affect the verdict.
+
+If a group has no results, the comment names it and reports the other groups. Fork and Dependabot pull requests keep the job summaries and skip the comment.
 
 ## License
 

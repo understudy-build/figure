@@ -4,7 +4,7 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { Worker } from "node:worker_threads"
 
 import { build, checkout, scenes } from "./build.mjs"
-import { aggregate, limit, representative, shardLimit, trials, verdict } from "./timing.ts"
+import { aggregate, balance, limit, representative, shardLimit, trials, verdict } from "./timing.ts"
 
 const shards = [
   [
@@ -55,37 +55,38 @@ function start(file) {
   return new Worker(new URL("./worker.mjs", import.meta.url), { workerData: file })
 }
 
-async function sample(files) {
-  const head = start(files.head)
-  let base
+async function sample(files, order) {
+  const workers = {}
   try {
-    // Load and draw the full timeline on head before treating any base failure as a new scene.
-    await batch(head, 1)
-    if (!files.base) return null
-    base = start(files.base)
-    let ms
-    try {
-      ms = await batch(base, 1)
-    } catch (error) {
-      console.log("Base could not draw:", error)
-      return null
+    let cycles = 1
+    for (const side of order) {
+      if (!files[side]) return null
+      const worker = start(files[side])
+      workers[side] = worker
+      try {
+        const ms = await batch(worker, 1)
+        cycles = Math.max(1, Math.ceil(7 / ms))
+      } catch (error) {
+        if (side === "head") throw error
+        console.log("Base could not draw:", error)
+        return null
+      }
     }
-    let cycles = Math.max(1, Math.ceil(7 / ms))
+
+    const [first, second] = order
     for (let i = 1; i < 4; i++) {
-      ms = await batch(base, cycles)
-      await batch(head, cycles)
+      const ms = await batch(workers[second], cycles)
+      await batch(workers[first], cycles)
       cycles = Math.max(1, Math.ceil(7 / ms))
     }
     const pairs = []
     for (let i = 0; i < 9; i++) {
-      const [first, second] = i % 2 ? [head, base] : [base, head]
-      const a = await batch(first, cycles)
-      const b = await batch(second, cycles)
-      pairs.push(i % 2 ? { head: a, base: b } : { base: a, head: b })
+      const [a, b] = i % 2 ? order : [second, first]
+      pairs.push({ [a]: await batch(workers[a], cycles), [b]: await batch(workers[b], cycles) })
     }
     return representative(pairs)
   } finally {
-    await Promise.all([base?.terminate(), head.terminate()])
+    await Promise.all(Object.values(workers).map((worker) => worker.terminate()))
   }
 }
 
@@ -98,10 +99,14 @@ async function measure(scene, dirs) {
     console.log("Base could not build:", error)
   }
   const results = []
+  const files = { base, head }
   for (let i = 0; i < trials; i++) {
-    const pair = await sample({ base, head })
-    if (pair === null) return null
-    results.push(pair)
+    // Draw the candidate before skipping a scene the base cannot build or run.
+    const forward = await sample(files, ["head", "base"])
+    if (!forward) return null
+    const reverse = await sample(files, ["base", "head"])
+    if (!reverse) return null
+    results.push(balance(forward, reverse))
   }
   console.log("Trials", results)
   return verdict(results)
@@ -114,7 +119,7 @@ async function compare(names, { entries, dirs }) {
     "",
     `A scene fails above ${limit}× base time in at least two of three trials.`,
     "",
-    `The shard fails above ${shardLimit}× geometric mean time across at least three comparable scenes.`,
+    `The group fails above ${shardLimit}× geometric mean time across at least three comparable scenes.`,
     "",
     "| Scene | Candidate / base | Change | Result |",
     "|---|---:|---:|---|",

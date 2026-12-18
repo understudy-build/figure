@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 
-import { aggregate, limit, representative, verdict } from "../scripts/frames/timing.ts"
+import { aggregate, balance, limit, representative, verdict } from "../scripts/frames/timing.ts"
 
 const pair = (head: number) => ({ base: 1, head })
 
@@ -36,4 +36,11 @@ it("weights reciprocal changes equally and ignores shards with too few compariso
   expect(aggregate([1.05, 1.05, 1.05])?.slower).toBe(false)
   expect(aggregate([1.08, 1.08])).toBeNull()
   expect(aggregate([])).toBeNull()
+})
+
+it("removes a first-worker penalty without hiding a real slowdown", () => {
+  const trial = balance({ base: 10, head: 15 }, { base: 12.5, head: 12 })
+  expect(trial.head / trial.base).toBeCloseTo(1.2)
+  const unchanged = balance({ base: 10, head: 12.5 }, { base: 12.5, head: 10 })
+  expect(unchanged.head).toBe(unchanged.base)
 })
