@@ -6,6 +6,7 @@ export {
   type Mark,
   type Renderer,
   type Attributes,
+  type Style,
   type ViewBox,
 } from "./svg.ts"
 export { polar, projection, turn, type Point, type Point3 } from "./geometry.ts"

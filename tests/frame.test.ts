@@ -10,7 +10,7 @@ describe("frame", () => {
     const marks = [fig.path("M10 20H110V70")]
     expect(tight(marks)).toEqual([9, 19, 102, 52])
     expect(fig.frame(marks)).toEqual([-7, 3, 134, 84])
-    expect(tight([fig.path("M10 20H110V70", { "stroke-width": 6 })])).toEqual([7, 17, 106, 56])
+    expect(tight([fig.path("M10 20H110V70", { strokeWidth: 6 })])).toEqual([7, 17, 106, 56])
   })
 
   it("follows curves, arcs and the basic shapes", () => {
@@ -69,7 +69,7 @@ describe("frame", () => {
       tight([
         seen,
         fig.path("M-90 -90H90", { stroke: "none" }),
-        fig.path("M-90 -90H90", { display: "none" }),
+        fig.path("M-90 -90H90", { attrs: { display: "none" } }),
         fig.element("defs", { children: [fig.path("M-90 -90H90")] }),
         fig.text("", { at: [500, 500] }),
       ]),

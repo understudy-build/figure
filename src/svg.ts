@@ -1,6 +1,39 @@
 import { color, paint, themed, type Tone, type Theme } from "./theme.ts"
 export type Attributes = Readonly<Record<string, string | number> & { tone?: Tone }>
 
+/** How a mark is drawn. `attrs` takes any other SVG attribute under its SVG name, and wins. */
+export type Style = {
+  tone?: Tone
+  stroke?: string
+  strokeWidth?: string | number
+  fill?: string
+  opacity?: number
+  attrs?: Attributes
+}
+
+/** The SVG attributes of a mark's style. Anything else left in its options is a mistake. */
+export function attributes({
+  tone,
+  stroke,
+  strokeWidth,
+  fill,
+  opacity,
+  attrs,
+  ...rest
+}: Style): Attributes {
+  const [stray] = Object.entries(rest).find(([, value]) => value !== undefined) ?? []
+  if (stray !== undefined)
+    throw new TypeError('Unknown option "' + stray + '". Pass SVG attributes in attrs')
+  return {
+    ...(tone !== undefined && { tone }),
+    ...(stroke !== undefined && { stroke }),
+    ...(strokeWidth !== undefined && { "stroke-width": strokeWidth }),
+    ...(fill !== undefined && { fill }),
+    ...(opacity !== undefined && { opacity }),
+    ...attrs,
+  }
+}
+
 /** One call per SVG tag. Text is plain data, distinct from already rendered children. */
 export type Renderer<T> = (
   tag: string,

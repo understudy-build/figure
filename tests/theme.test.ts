@@ -5,8 +5,8 @@ import * as space from "../src/space.ts"
 import * as themes from "../src/themes.ts"
 
 const drawing = fig.drawing({ viewBox: [0, 0, 180, 120], label: "Reading" }, [
-  fig.path("M0 10 H70", { tone: "accent", "stroke-width": 3 }),
-  fig.text("Hi", { at: [40, 45], attrs: { tone: "muted" } }),
+  fig.path("M0 10 H70", { tone: "accent", strokeWidth: 3 }),
+  fig.text("Hi", { at: [40, 45], tone: "muted" }),
 ])
 it.each(Object.entries(themes))("writes the %s palette as plain values in a file", (_, theme) => {
   const output = fig.toSvg(drawing, { theme })
@@ -49,7 +49,10 @@ it("writes the values a label, a guide and a caller's own attribute refer to", (
     fig.drawing({ viewBox: [0, 0, 200, 80], label: "Span", theme: themes.technical }, [
       fig.guide([0, 60], { to: [200, 60] }),
       fig.dimension([20, 20], { to: [180, 20], label: "var(--fig-ink)" }),
-      fig.path("M0 0H10V10Z", { fill: "var(--fig-paper)", style: "stroke:var(--fig-accent, red)" }),
+      fig.path("M0 0H10V10Z", {
+        fill: "var(--fig-paper)",
+        attrs: { style: "stroke:var(--fig-accent, red)" },
+      }),
     ]),
   )
   expect(output).toContain('opacity="0.25"')
@@ -80,7 +83,7 @@ it("repeats the paint a tone changes, for readers that fix currentColor where it
       fig.group([fig.path("M0 0H2")], { tone: "muted" }),
       fig.group([fig.path("M0 0H3", { tone: "accent" })], { stroke: "red" }),
       fig.group([fig.path("M0 0H4", { tone: "accent" })], { fill: "currentColor" }),
-      fig.text("5", { at: [0, 0], attrs: { tone: "accent" } }),
+      fig.text("5", { at: [0, 0], tone: "accent" }),
     ]),
   )
   const tag = (d: string) => output.match(new RegExp(`<[^<]*d="${d}"[^>]*>`))?.[0]

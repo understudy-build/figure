@@ -123,7 +123,7 @@ const seconds = [
     minorLength: 1.4,
     majorLength: 2.6,
   }),
-  fig.point([0, 24], { radius: 12, open: true, attrs: { fill: "none" } }),
+  fig.point([0, 24], { radius: 12, open: true, fill: "none" }),
   ...[60, 20, 40].map((value, i) =>
     fig.text(String(value), {
       at: Fig.polar([0, 24], { angle: -Fig.turn / 4 + (i * Fig.turn) / 3, radius: 7.6 }),
@@ -132,8 +132,8 @@ const seconds = [
   ),
 ]
 const dial = [
-  fig.point([0, 0], { radius: 58, open: true, attrs: { fill: "none" } }),
-  fig.point([0, 0], { radius: 51, open: true, attrs: { fill: "none", opacity: 0.7 } }),
+  fig.point([0, 0], { radius: 58, open: true, fill: "none" }),
+  fig.point([0, 0], { radius: 51, open: true, fill: "none", opacity: 0.7 }),
   fig.scale({
     kind: "radial",
     center: [0, 0],
@@ -150,7 +150,7 @@ const dial = [
 
 /** Hands point to 12 in their own coordinates and turn clockwise by degrees. */
 const hand = (d: string, { turn, at = [0, 0] }: { turn: number; at?: Fig.Point }) =>
-  fig.path(d, { transform: `translate(${at.join(" ")}) rotate(${turn})` })
+  fig.path(d, { attrs: { transform: `translate(${at.join(" ")}) rotate(${turn})` } })
 // The spade has a pierced eye, which an even-odd fill leaves open.
 const spade =
   "M-1.4 7L-1.4 -15C-5.6 -17 -5.6 -23 0 -29C5.6 -23 5.6 -17 1.4 -15L1.4 7Z" +

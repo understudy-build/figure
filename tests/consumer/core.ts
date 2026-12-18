@@ -15,6 +15,9 @@ if (!output.includes('aria-label="Angle"')) throw new Error("Missing accessible 
 fig.scale({ kind: "radial", steps: 20, from: [0, 0], length: 60 })
 // @ts-expect-error a raw SVG string cannot be inserted as a mark
 fig.group([output])
+fig.arrow(center, { to: [80, 30], tone: "accent", strokeWidth: 2 })
+// @ts-expect-error an SVG attribute goes in attrs
+fig.arrow(center, { to: [80, 30], "stroke-width": 2 })
 // @ts-expect-error a measurement needs a label
 fig.dimension(center, { to: [80, 30] })
 

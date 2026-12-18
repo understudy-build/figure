@@ -3,17 +3,17 @@ import type { Curve } from "../curve.ts"
 import type { Point } from "../geometry.ts"
 import * as marks from "../marks.ts"
 import { scale as makeScale, type Scale } from "../scale.ts"
-import { drawing, type Mark, type Attributes, type Renderer, type ViewBox } from "../svg.ts"
-import { themed, type Theme, type Tone } from "../theme.ts"
+import {
+  drawing,
+  type Mark,
+  type Attributes,
+  type Renderer,
+  type Style,
+  type ViewBox,
+} from "../svg.ts"
+import { themed, type Theme } from "../theme.ts"
 
-export type Style = {
-  tone?: Tone
-  stroke?: string
-  strokeWidth?: string | number
-  fill?: string
-  opacity?: number
-  attrs?: Attributes
-}
+export type { Style }
 export type ProviderProps<T> = { theme: Theme; children?: T }
 export type FigureProps<T> = { theme?: Theme } & (
   | { drawing: Mark; children?: never; viewBox?: never; label?: never; attrs?: never }
@@ -36,17 +36,6 @@ export type AngleProps = Style & {
 export type LeaderProps = Style & { at: Point; to: Point; label: string }
 export type MarkProps = { of: Mark }
 export type DetailProps<T> = Style & Parameters<typeof annotations.detail>[0] & { children?: T }
-
-function attributes({ tone, stroke, strokeWidth, fill, opacity, attrs }: Style): Attributes {
-  return {
-    ...(tone !== undefined && { tone }),
-    ...(stroke !== undefined && { stroke }),
-    ...(strokeWidth !== undefined && { "stroke-width": strokeWidth }),
-    ...(fill !== undefined && { fill }),
-    ...(opacity !== undefined && { opacity }),
-    ...attrs,
-  }
-}
 
 // Only this private group represents a host slot. A real SVG group passes through.
 const placeholder: Attributes = {}
@@ -84,36 +73,35 @@ export function figure(
   )
 }
 
-export function point(props: PointProps): Mark {
-  return marks.point(props.at, { ...props, attrs: attributes(props) })
+export function point({ at, ...rest }: PointProps): Mark {
+  return marks.point(at, rest)
 }
-export function guide(props: GuideProps): Mark {
-  return marks.guide(props.from, { ...props, attrs: attributes(props) })
+export function guide({ from, ...rest }: GuideProps): Mark {
+  return marks.guide(from, rest)
 }
-export function arrow(props: ArrowProps): Mark {
-  return marks.arrow(props.from, { ...props, attrs: attributes(props) })
+export function arrow({ from, ...rest }: ArrowProps): Mark {
+  return marks.arrow(from, rest)
 }
-export function path(props: PathProps): Mark {
-  return marks.path(props.d, attributes(props))
+export function path({ d, ...style }: PathProps): Mark {
+  return marks.path(d, style)
 }
-export function text(props: TextProps<unknown>): Mark {
-  return marks.text([slot], { at: props.at, attrs: attributes(props) })
+export function text({ children: _children, ...rest }: TextProps<unknown>): Mark {
+  return marks.text([slot], rest)
 }
 export function scale(props: ScaleProps): Mark {
-  return makeScale({ ...props, attrs: attributes(props) })
+  return makeScale(props)
 }
-export function dimension(props: DimensionProps): Mark {
-  return annotations.dimension(props.from, { ...props, attrs: attributes(props) })
+export function dimension({ from, ...rest }: DimensionProps): Mark {
+  return annotations.dimension(from, rest)
 }
-export function angle(props: AngleProps): Mark {
-  return annotations.angle(props.at, { ...props, attrs: attributes(props) })
+export function angle({ at, ...rest }: AngleProps): Mark {
+  return annotations.angle(at, rest)
 }
-export function leader(props: LeaderProps): Mark {
-  return annotations.leader(props.at, { ...props, attrs: attributes(props) })
+export function leader({ at, ...rest }: LeaderProps): Mark {
+  return annotations.leader(at, rest)
 }
-export function detail(props: DetailProps<unknown>): Mark {
-  const { id, at, center, radius, zoom } = props
-  return annotations.detail({ id, at, center, radius, zoom, attrs: attributes(props) }, [slot])
+export function detail({ children: _children, ...rest }: DetailProps<unknown>): Mark {
+  return annotations.detail(rest, [slot])
 }
 
 export const themeKey: unique symbol = Symbol("Figure theme")

@@ -1,21 +1,20 @@
 import { coordinates, polar, positive, turn, type Point } from "./geometry.ts"
 import { stroke } from "./marks.ts"
-import { group, type Attributes, type Mark } from "./svg.ts"
+import { attributes, group, type Mark, type Style } from "./svg.ts"
 
-export type Scale = {
+export type Scale = Style & {
   steps: number
   major?: number
   minorLength?: number
   majorLength?: number
-  attrs?: Attributes
 } & (
-  | { kind: "linear"; from: Point; length: number }
-  | { kind: "radial"; center: Point; radius: number; aspect?: number }
-)
+    | { kind: "linear"; from: Point; length: number }
+    | { kind: "radial"; center: Point; radius: number; aspect?: number }
+  )
 
 /** A linear scale has both endpoints. A dial closes at its first tick. */
 export function scale(options: Scale): Mark {
-  const { steps, major = 5, minorLength = 5, majorLength = 14, attrs } = options
+  const { steps, major = 5, minorLength = 5, majorLength = 14 } = options
   if (!Number.isSafeInteger(steps) || steps < 1 || !Number.isSafeInteger(major) || major < 1)
     throw new RangeError("steps and major must be positive integers")
   positive(minorLength, "minorLength")
@@ -46,5 +45,9 @@ export function scale(options: Scale): Mark {
   }
   const marks = [stroke(long.join(""))]
   if (short.length) marks.push(stroke(short.join(""), { opacity: 0.55 }))
-  return group(marks, attrs)
+  const style = Object.entries(options).filter(([key]) => !shape.includes(key))
+  return group(marks, attributes(Object.fromEntries(style)))
 }
+
+// A scale's shape, in either kind. Whatever else its options hold is its style.
+const shape = "kind steps major minorLength majorLength from length center radius aspect".split(" ")

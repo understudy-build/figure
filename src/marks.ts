@@ -1,10 +1,10 @@
 import { commands, type Curve } from "./curve.ts"
 import { coordinates, positive, type Point } from "./geometry.ts"
-import { element, type Attributes, type Mark } from "./svg.ts"
+import { attributes, element, type Attributes, type Mark, type Style } from "./svg.ts"
 
 export function point(
   [cx, cy]: Point,
-  { radius = 3, open = false, attrs }: { radius?: number; open?: boolean; attrs?: Attributes } = {},
+  { radius = 3, open = false, ...style }: Style & { radius?: number; open?: boolean } = {},
 ): Mark {
   positive(radius, "radius")
   return element("circle", {
@@ -13,14 +13,14 @@ export function point(
       cy,
       r: radius,
       ...(open ? { fill: "var(--fig-paper, white)" } : { fill: "currentColor", stroke: "none" }),
-      ...attrs,
+      ...attributes(style),
     },
   })
 }
 
 export function guide(
   from: Point,
-  { to, dashed = false, attrs }: { to: Point; dashed?: boolean; attrs?: Attributes },
+  { to, dashed = false, ...style }: Style & { to: Point; dashed?: boolean },
 ): Mark {
   return element("line", {
     attrs: {
@@ -30,13 +30,13 @@ export function guide(
       y2: to[1],
       opacity: "var(--fig-guide, 0.3)",
       ...(dashed ? { "stroke-dasharray": "3 5" } : {}),
-      ...attrs,
+      ...attributes(style),
     },
   })
 }
 
-export function path(d: string | Curve, attrs?: Attributes): Mark {
-  return stroke(typeof d === "string" ? d : commands(d), attrs)
+export function path(d: string | Curve, style: Style = {}): Mark {
+  return stroke(typeof d === "string" ? d : commands(d), attributes(style))
 }
 
 /** A path from data alone, so marks that never draw a curve leave curves out of the bundle. */
@@ -46,7 +46,7 @@ export function stroke(d: string, attrs?: Attributes): Mark {
 
 export function text(
   value: string | readonly Mark[],
-  { at: [x, y], attrs }: { at: Point; attrs?: Attributes },
+  { at: [x, y], ...style }: Style & { at: Point },
 ): Mark {
   return element("text", {
     attrs: {
@@ -56,7 +56,7 @@ export function text(
       stroke: "none",
       "text-anchor": "middle",
       "dominant-baseline": "central",
-      ...attrs,
+      ...attributes(style),
     },
     children: value,
   })
@@ -72,8 +72,8 @@ export const fontSize = 13
 /** How long an arrowhead grows. An arrow under three times this takes a third of its length. */
 export const barb = 8
 
-export function arrow(from: Point, { to, attrs }: { to: Point; attrs?: Attributes }): Mark {
-  return stroke(shaft(from, { to }), attrs)
+export function arrow(from: Point, { to, ...style }: Style & { to: Point }): Mark {
+  return stroke(shaft(from, { to }), attributes(style))
 }
 
 /**

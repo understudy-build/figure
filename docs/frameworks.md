@@ -162,7 +162,7 @@ import { paper } from "@understudy-build/figure/themes"
 
 const ruler = fig.drawing({ viewBox: [0, 0, 544, 120], label: "Delay of 48 ms", theme: paper }, [
   fig.scale({ kind: "linear", from: [32, 90], length: 480, steps: 96, major: 8 }),
-  fig.point([272, 90], { attrs: { tone: "accent" } }),
+  fig.point([272, 90], { tone: "accent" }),
   fig.dimension([32, 90], { to: [272, 90], offset: -50, label: "48 ms" }),
 ])
 
@@ -180,7 +180,7 @@ import { blueprint } from "@understudy-build/figure/themes"
 
 const drawing = fig.drawing({ viewBox: [0, 0, 544, 120], label: "Delay of 48 ms" }, [
   fig.scale({ kind: "linear", from: [32, 90], length: 480, steps: 96, major: 8 }),
-  fig.point([272, 90], { attrs: { tone: "accent" } }),
+  fig.point([272, 90], { tone: "accent" }),
   fig.dimension([32, 90], { to: [272, 90], offset: -50, label: "48 ms" }),
 ])
 
