@@ -27,13 +27,13 @@ it("cannot pass a scene with missing or invalid measurements", () => {
 })
 
 it("catches broad slowdowns below the individual scene limit", () => {
-  const ratios = [1.08, 1.07, 1.09, 1.08, 1.06, 1.1, 1.08]
+  const ratios = [1.1, 1.09, 1.11, 1.1, 1.08, 1.12, 1.1]
   expect(aggregate(ratios)?.slower).toBe(true)
 })
 
 it("weights reciprocal changes equally and ignores shards with too few comparisons", () => {
   expect(aggregate([1.2, 1 / 1.2, 1])?.ratio).toBeCloseTo(1)
-  expect(aggregate([1.05, 1.05, 1.05])?.slower).toBe(false)
+  expect(aggregate([1.07, 1.07, 1.07])?.slower).toBe(false)
   expect(aggregate([1.08, 1.08])).toBeNull()
   expect(aggregate([])).toBeNull()
 })

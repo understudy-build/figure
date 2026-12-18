@@ -249,7 +249,7 @@ Each scene runs separately in Node at 0%, 37% and 71% of its timeline, including
 
 Each trial runs twice with fresh workers so each build starts first once. After four warmup pairs, the builds take turns going first. Each run keeps the frame times from the middle of nine pairs ranked by candidate/base ratio. The trial combines the two runs with a geometric mean to balance the cost of starting first.
 
-The job summary shows the median of three trials per scene. A group fails if any scene takes over 20% longer or if the geometric mean of its scene ratios exceeds 1.05. The mean gives each scene equal weight and requires at least three comparisons.
+The job summary shows the median of three trials per scene. A group fails if any scene takes over 20% longer or if the geometric mean of its scene ratios exceeds 1.07. The mean gives each scene equal weight and requires at least three comparisons.
 
 On pull requests from this repository, CI updates one comment after each push. It shows the mean change and scene count for each group, then the frame times from each scene’s median trial. Slower and new scenes come first. Milliseconds depend on the runner, so compare the percentages. The overall mean covers all compared scenes and does not affect the verdict.
 

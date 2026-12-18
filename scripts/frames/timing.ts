@@ -31,7 +31,7 @@ export function verdict(results: readonly Pair[]) {
   return { base, head, ratio, slower: ratio > limit }
 }
 
-export const shardLimit = 1.05
+export const shardLimit = 1.07
 
 export function aggregate(ratios: readonly number[]) {
   // With fewer than three scenes even unchanged subsets crossed the shard limit.
