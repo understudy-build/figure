@@ -132,7 +132,8 @@ jobs:
             const table = rows.sort((a, b) => priority(a) - priority(b)).map(row => {
               const { label, base, head, ratio, status } = row
               if (!ratio) return `| ${label} | | | | ${status} |`
-              const change = ((ratio - 1) * 100).toFixed(1)
+              const percent = Number(((ratio - 1) * 100).toFixed(1))
+              const change = (percent > 0 ? "+" : "") + percent.toFixed(1)
               return `| ${label} | ${base.toFixed(2)} | ${head.toFixed(2)} | ${change}% | ${status} |`
             })
             const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
