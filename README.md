@@ -225,7 +225,7 @@ pnpm install --frozen-lockfile
 pnpm storybook
 ```
 
-Open **Studies → Index Sheet** for twenty animated studies and four interactive ones. Drag across a drawing or use the slider with the arrow keys. In Possible paths, click a knot or focus it and press Space.
+Open **Studies → Index Sheet** for twenty-three animated studies and four interactive ones. Drag across a drawing or use the slider with the arrow keys. In Possible paths, click a knot or focus it and press Space.
 
 - [Two silhouettes](stories/studies/Silhouettes.tsx) uses `projection` to show how 193 cubes can cast the same triangle and disk as 1,327 cubes.
 - [Moiré dial](stories/studies/Moire.tsx) stacks two spiral gratings on a radial `Scale`. Lift the top sheet to see where the 25× motion comes from.
