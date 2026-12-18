@@ -4,7 +4,7 @@ import { appendFileSync, mkdtempSync, rmSync } from "node:fs"
 import { Worker } from "node:worker_threads"
 
 import { build, checkout, scenes } from "./build.mjs"
-import { limit, median, trials, verdict } from "./timing.ts"
+import { aggregate, limit, median, shardLimit, trials, verdict } from "./timing.ts"
 
 const shards = [
   [
@@ -108,14 +108,23 @@ async function measure(scene, dirs) {
 }
 
 async function compare(names, { entries, dirs }) {
+  const ratios = []
   const lines = [
     "### Drawing time",
     "",
     `A scene fails above ${limit}× base time in at least two of three trials.`,
     "",
-    "| Scene | Head / base | Change | Result |",
+    `The shard fails above ${shardLimit}× geometric mean time across at least three comparable scenes.`,
+    "",
+    "| Scene | Candidate / base | Change | Result |",
     "|---|---:|---:|---|",
   ]
+  function row(name, { ratio, slower }) {
+    if (slower) process.exitCode = 1
+    lines.push(
+      `| ${name} | ${ratio.toFixed(4)} | ${((ratio - 1) * 100).toFixed(1)}% | ${slower ? "Slower" : "Pass"} |`,
+    )
+  }
   for (const name of names) {
     console.log(name)
     try {
@@ -124,17 +133,17 @@ async function compare(names, { entries, dirs }) {
         lines.push(`| ${name} | | | New (not compared) |`)
         continue
       }
-      const { ratio, slower } = result
-      if (slower) process.exitCode = 1
-      lines.push(
-        `| ${name} | ${ratio.toFixed(4)} | ${((ratio - 1) * 100).toFixed(1)}% | ${slower ? "Slower" : "Pass"} |`,
-      )
+      ratios.push(result.ratio)
+      row(name, result)
     } catch (error) {
       console.error(error)
       process.exitCode = 1
       lines.push(`| ${name} | | | Error |`)
     }
   }
+  const mean = aggregate(ratios)
+  if (mean) row("Geometric mean", mean)
+  else lines.push("| Geometric mean | | | Fewer than three comparisons |")
   const report = lines.join("\n") + "\n"
   console.log(report)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report)

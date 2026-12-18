@@ -12,3 +12,12 @@ export function verdict(results: readonly number[]) {
   const ratio = median(results)
   return { ratio, slower: ratio > limit }
 }
+
+export const shardLimit = 1.05
+
+export function aggregate(ratios: readonly number[]) {
+  // With fewer than three scenes even unchanged subsets crossed the shard limit.
+  if (ratios.length < 3) return null
+  const ratio = Math.exp(ratios.reduce((sum, value) => sum + Math.log(value), 0) / ratios.length)
+  return { ratio, slower: ratio > shardLimit }
+}
