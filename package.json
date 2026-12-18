@@ -23,6 +23,7 @@
   },
   "files": [
     "dist",
+    "docs/*.md",
     "LICENSE.md"
   ],
   "type": "module",
