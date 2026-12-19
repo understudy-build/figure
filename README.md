@@ -9,7 +9,7 @@
 
 Figure draws technical illustrations in SVG from coordinates and state, keeping scales, arrows, callouts, and measurements aligned as values change.
 
-https://github.com/user-attachments/assets/0d3fac06-aa50-46a7-bd3d-ae67456c2d1f
+https://github.com/user-attachments/assets/2257e5fb-3085-4468-81f1-d9b794e9e3a9
 
 ## Draw a measurement
 
