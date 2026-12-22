@@ -274,9 +274,9 @@ The marks lie on the plane z = 0 of the pose (`at`, `rotate`, `axes`, `scale`, a
 
 ## Keep it fast
 
-Cost grows with the number of faces and hatch lines. In the [studies](../stories/Studies.stories.tsx), a gear train with 111 teeth takes about 14 ms per frame and a cut-away turbofan about 28 ms in Node on an Apple M1 Max. A frame at 60 per second has 16.7 ms, and the browser spends part of it laying out and painting the SVG. Lower `steps`, widen `pitch`, or leave `shade` off for small parts first.
+Cost grows with the number of faces and hatch lines. In the [studies](../stories/Studies.stories.tsx), a gear train with 111 teeth takes about 7 ms per frame and a cut-away turbofan about 14 ms in Node on an Apple M1 Max. A frame at 60 per second has 16.7 ms, and the browser spends part of it laying out and painting the SVG. Lower `steps`, widen `pitch`, or leave `shade` off for small parts first.
 
-A shaded frame takes 2.5 to 4.6 times as long as edges alone, depending on the hand. One pawn above on its plinth takes 1.0 ms with edges alone, 2.5 ms with `"line"`, 2.8 ms with `"contour"`, 3.8 ms with `"cross"` and 4.6 ms with `"dot"`. `fade` adds under a tenth to those times, but it splits each line kind into up to twelve paths, and the markup of that scene grows by a third with shade and by two thirds without.
+A shaded frame takes 2.9 to 4.9 times as long as edges alone, depending on the hand. One pawn above on its plinth takes 0.5 ms with edges alone, 1.4 ms with `"line"`, 1.7 ms with `"contour"`, 2.3 ms with `"cross"` and 2.4 ms with `"dot"`. `fade` adds about 0.1 ms to each, but it splits each line kind into up to twelve paths, and the markup of that scene grows by a third with shade and by two thirds without.
 
 ## Errors
 

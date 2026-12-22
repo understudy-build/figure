@@ -1,37 +1,11 @@
-import type { Point, Point3 } from "../geometry.ts"
+import type { Point3 } from "../geometry.ts"
 import type { Camera } from "./camera.ts"
-import { fit, type Box, type Covers } from "./cover.ts"
-import { mix } from "./vector.ts"
+import { bounds, flatten, type Covers, type Spot } from "./cover.ts"
+import { clip } from "./split.ts"
+import { spot } from "./trace.ts"
 
 /** What a view knows while it draws its parts. */
-export type Scene = { camera: Camera; eye: Covers; tolerance: number }
-/** A page position, perhaps with its nearness after it. */
-type Flat = readonly [x: number, y: number, ...rest: number[]]
-
-const short = (value: number) => Math.round(value * 100) / 100
-const at = (x: number, y: number) => short(x) + " " + short(y)
-
-/** Cut a closed loop down to where height is positive. */
-function clip<P extends object>(
-  loop: readonly P[],
-  { height, mix: between }: { height: (point: P) => number; mix: (a: P, b: P, t: number) => P },
-): P[] {
-  const out: P[] = []
-  let a = loop.at(-1)!,
-    ha = height(a)
-  for (const b of loop) {
-    const hb = height(b)
-    if (ha > 0 !== hb > 0) out.push(between(a, b, ha / (ha - hb)))
-    if (hb > 0) out.push(b)
-    a = b
-    ha = hb
-  }
-  return out
-}
-const lerp = (a: Point, b: Point, t: number): Point => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-]
+export type Scene = { camera: Camera; eye: Covers }
 
 type Edge = {
   x0: number
@@ -53,26 +27,17 @@ const level = (edge: Edge, x: number) =>
  * cancel when the trapezoids fill as one path, so no seam shows.
  */
 export function expose(
-  region: readonly (readonly Flat[])[],
-  { evenodd, covers }: { evenodd: boolean; covers: readonly (readonly (readonly Point[])[])[] },
+  region: readonly (readonly Point3[])[],
+  { evenodd, covers }: { evenodd: boolean; covers: readonly (readonly (readonly Spot[])[])[] },
 ): { area: number; seen: number; d: string } {
   const edges: Edge[] = []
-  let left = Infinity,
-    top = Infinity,
-    right = -Infinity,
-    bottom = -Infinity
-  for (const loop of region)
-    for (const [x, y] of loop) {
-      left = Math.min(left, x)
-      right = Math.max(right, x)
-      top = Math.min(top, y)
-      bottom = Math.max(bottom, y)
-    }
-  const add = (loop: readonly Flat[], owner: number) => {
+  const { x0: left, y0: top, x1: right, y1: bottom } = bounds(flatten(region))
+  const add = (loop: readonly Spot[], owner: number) => {
     let a = loop.at(-1)!
     for (const b of loop) {
-      if (a[0] !== b[0]) {
-        const [p, q] = a[0] < b[0] ? [a, b] : [b, a]
+      const rise = Math.sign(b[0] - a[0])
+      if (rise) {
+        const [p, q] = rise > 0 ? [a, b] : [b, a]
         if (q[0] > left && p[0] < right)
           edges.push({
             x0: p[0],
@@ -80,7 +45,7 @@ export function expose(
             x1: q[0],
             y1: q[1],
             owner,
-            rise: a[0] < b[0] ? 1 : -1,
+            rise,
             y: 0,
           })
       }
@@ -110,24 +75,21 @@ export function expose(
       if (y >= top - 1 && y <= bottom + 1) xs.push(x)
     }
   }
-  const cuts = [...new Set(xs.filter((x) => x >= left && x <= right))].toSorted((a, b) => a - b)
+  const cuts = Float64Array.from(xs.filter((x) => x >= left && x <= right)).toSorted()
   let area = 0,
     seen = 0,
     d = ""
-  const parity = new Uint8Array(covers.length)
+  const parity = new Int32Array(covers.length)
   /** A span in view since `from`, between the same two edges all the way. */
   type Run = { above: Edge; below: Edge; from: number }
   const close = ({ above, below, from }: Run, to: number) => {
-    d +=
-      "M" +
-      at(from, level(above, from)) +
-      "L" +
-      at(to, level(above, to)) +
-      "L" +
-      at(to, level(below, to)) +
-      "L" +
-      at(from, level(below, from)) +
-      "Z"
+    const a = spot(from, level(above, from)),
+      b = spot(to, level(above, to)),
+      c = spot(to, level(below, to)),
+      e = spot(from, level(below, from))
+    // Too thin to fill anything once rounded.
+    if (a === e && b === c) return
+    d += "M" + a + "L" + b + "L" + c + "L" + e + "Z"
   }
   let runs = new Map<Edge, Run>()
   let crossing: Edge[] = []
@@ -185,48 +147,53 @@ export function expose(
   return { area, seen, d }
 }
 
+// Pixels two outlines may overlap and still only touch.
+const touch = 1e-7
+
+/** Whether a side of one outline has every corner of the other beyond it, so they cannot overlap. */
+function parted(one: readonly Spot[], other: readonly Spot[]): boolean {
+  let a = one.at(-1)!
+  for (const b of one) {
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1]
+    const reach = touch * Math.sqrt(dx * dx + dy * dy)
+    /** The side of the line through a and b that a corner is on, as a bit, or 0 on the line. */
+    const side = (p: Spot) => {
+      const off = (p[0] - a[0]) * dy - (p[1] - a[1]) * dx
+      return off > reach ? 1 : off < -reach ? 2 : 0
+    }
+    // The outline has to lie on one side alone, and the other one never on that side.
+    let own = 0
+    for (const p of one) {
+      own |= side(p)
+      if (own === 3) break
+    }
+    if (own % 3) {
+      let clear = true
+      for (const p of other)
+        if (own & side(p)) {
+          clear = false
+          break
+        }
+      if (clear) return true
+    }
+    a = b
+  }
+  return false
+}
+
 /** The covers in front of a flat region on the page, each cut to where it is in front. */
 export function over(
   loops: readonly (readonly Point3[])[],
-  { camera, eye, tolerance }: Scene,
-): Point[][][] | undefined {
-  const plane = fit(loops)
-  if (!plane) return undefined
-  const box: Box = [Infinity, Infinity, -Infinity, -Infinity]
-  let nearest = 0
-  for (const loop of loops)
-    for (const [x, y, w] of loop) {
-      box[0] = Math.min(box[0], x)
-      box[1] = Math.min(box[1], y)
-      box[2] = Math.max(box[2], x)
-      box[3] = Math.max(box[3], y)
-      nearest = Math.max(nearest, w)
-    }
-  // Nearness is a ratio under perspective, so a fixed depth shrinks with its square.
-  const slack =
-    camera.distance < Infinity ? (tolerance * nearest * nearest) / camera.distance : tolerance
-  const covers: Point[][][] = []
-  for (const face of eye.within(box)) {
-    const ahead = ([x, y]: readonly number[]) =>
-      (face.a - plane.a) * x! + (face.b - plane.b) * y! + face.c - plane.c - slack
-    if (
-      Math.max(
-        ahead([box[0], box[1]]),
-        ahead([box[2], box[1]]),
-        ahead([box[0], box[3]]),
-        ahead([box[2], box[3]]),
-      ) <= 0
-    )
-      continue
-    const parts: Point[][] = []
-    let start = 0
-    for (const end of face.ends) {
-      const loop: Point[] = []
-      for (let i = start; i < end; i++) loop.push([face.xs[i]!, face.ys[i]!])
-      const cut = clip(loop, { height: ahead, mix: lerp })
-      if (cut.length > 2) parts.push(cut)
-      start = end
-    }
+  { eye }: Scene,
+): Point3[][][] | undefined {
+  const near = eye.ahead(loops)
+  if (!near) return undefined
+  const covers: Point3[][][] = []
+  for (const { loops: outline, rise } of near) {
+    // A fill can have several outlines, so each has to be clear of every loop.
+    if (loops.every((loop) => outline.every((l) => parted(loop, l) || parted(l, loop)))) continue
+    const parts = clip(outline, rise)
     if (parts.length) covers.push(parts)
   }
   return covers
@@ -241,15 +208,11 @@ export function visiblePath(
   { evenodd = false, ...scene }: Scene & { evenodd?: boolean },
 ): string {
   const { camera } = scene
-  const loops = lines
-    .map((line) => clip(line, { height: camera.clearance, mix }).map(camera.see))
-    .filter((loop) => loop.length > 2)
+  const loops = clip(lines, camera.clearance).map((loop) => loop.map(camera.see))
   const covers = over(loops, scene)
   if (!covers) return ""
   const outline = () =>
-    loops
-      .map((loop) => "M" + loop.map(([x, y]) => short(x) + " " + short(y)).join("L") + "Z")
-      .join("")
+    loops.map((loop) => "M" + loop.map(([x, y]) => spot(x, y)).join("L") + "Z").join("")
   if (!covers.length) return outline()
   const { area, seen, d } = expose(loops, { evenodd, covers })
   return seen >= area * (1 - 1e-9) ? outline() : seen > 0 ? d : ""

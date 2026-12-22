@@ -1,4 +1,4 @@
-import type { Point } from "./geometry.ts"
+import { turn, type Point } from "./geometry.ts"
 import { fontSize, width } from "./marks.ts"
 import type { Attributes } from "./svg.ts"
 
@@ -26,13 +26,13 @@ export function finite(values: readonly number[], what: string): readonly number
   return values
 }
 
+const isMatrix = (n: readonly number[]): n is Matrix => n.length === 6
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 /** Each SVG transform function, from its numbers. */
 const transforms: Record<string, (n: readonly number[]) => Matrix> = {
   matrix(n) {
-    const [a, b, c, d, e, f] = n
-    if (n.length !== 6) throw new TypeError("Expected six numbers in matrix()")
-    return [a!, b!, c!, d!, e!, f!]
+    if (!isMatrix(n)) throw new TypeError("Expected six numbers in matrix()")
+    return n
   },
   translate: ([x = 0, y = 0]) => [1, 0, 0, 1, x, y],
   scale: ([x = 1, y = x]) => [x, 0, 0, y, 0, 0],
@@ -118,43 +118,42 @@ const angle = (ax: number, ay: number, bx: number, by: number) =>
 function arc(
   from: Point,
   to: Point,
-  {
-    rx,
-    ry,
-    tilt,
-    large,
-    sweep,
-  }: { rx: number; ry: number; tilt: number; large: boolean; sweep: boolean },
+  [rx, ry, tilt, large, sweep]: readonly [number, number, number, boolean, boolean],
 ): Piece | undefined {
   if (from[0] === to[0] && from[1] === to[1]) return undefined
   rx = Math.abs(rx)
   ry = Math.abs(ry)
   if (!rx || !ry) return straight(from, to)
-  const c = Math.cos(radians(tilt)),
-    s = Math.sin(radians(tilt))
+  const rad = radians(tilt)
+  const c = Math.cos(rad),
+    s = Math.sin(rad)
   const hx = (from[0] - to[0]) / 2,
     hy = (from[1] - to[1]) / 2
   const x = c * hx + s * hy,
     y = -s * hx + c * hy
   const excess = (x * x) / (rx * rx) + (y * y) / (ry * ry)
   if (excess > 1) {
-    rx *= Math.sqrt(excess)
-    ry *= Math.sqrt(excess)
+    const scale = Math.sqrt(excess)
+    rx *= scale
+    ry *= scale
   }
-  const num = rx * rx * ry * ry - rx * rx * y * y - ry * ry * x * x
-  const den = rx * rx * y * y + ry * ry * x * x
-  const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / den))
+  const rx2 = rx * rx,
+    ry2 = ry * ry
+  const den = rx2 * y * y + ry2 * x * x
+  const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, (rx2 * ry2 - den) / den))
   const ux = (k * rx * y) / ry,
     uy = (-k * ry * x) / rx
   const center: Point = [
     c * ux - s * uy + (from[0] + to[0]) / 2,
     s * ux + c * uy + (from[1] + to[1]) / 2,
   ]
-  const start = angle(1, 0, (x - ux) / rx, (y - uy) / ry)
-  let turn = angle((x - ux) / rx, (y - uy) / ry, (-x - ux) / rx, (-y - uy) / ry)
-  if (!sweep && turn > 0) turn -= 2 * Math.PI
-  if (sweep && turn < 0) turn += 2 * Math.PI
-  return ellipse(center, { rx, ry, tilt: radians(tilt), from: start, sweep: turn })
+  const ax = (x - ux) / rx,
+    ay = (y - uy) / ry
+  const start = angle(1, 0, ax, ay)
+  let swept = angle(ax, ay, (-x - ux) / rx, (-y - uy) / ry)
+  if (!sweep && swept > 0) swept -= turn
+  if (sweep && swept < 0) swept += turn
+  return ellipse(center, { rx, ry, tilt: rad, from: start, sweep: swept })
 }
 
 /** Read SVG path data into subpaths: M L H V C S Q T A Z, absolute and relative. */
@@ -168,16 +167,14 @@ export function outlines(d: string): Piece[][] {
     return found?.[1]
   }
   const fail = () => new TypeError("Cannot read path data at " + JSON.stringify(d.slice(i, i + 16)))
-  const number = () => {
-    const found = read(/[\s,]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/y)
+  const take = (pattern: RegExp) => {
+    const found = read(pattern)
     if (found === undefined) throw fail()
-    return finite([Number(found)], "path data")[0]!
+    return found
   }
-  const flag = () => {
-    const found = read(/[\s,]*([01])/y)
-    if (found === undefined) throw fail()
-    return found === "1"
-  }
+  const number = () =>
+    finite([Number(take(/[\s,]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/y))], "path data")[0]!
+  const flag = () => take(/[\s,]*([01])/y) === "1"
   let command = "",
     current: Point = [0, 0],
     start: Point = [0, 0]
@@ -191,6 +188,9 @@ export function outlines(d: string): Piece[][] {
     }
     current = end
   }
+  const line = (end: Point) => draw(straight(current, end), end)
+  const reflect = (prev: Point | undefined): Point =>
+    prev ? [2 * current[0] - prev[0], 2 * current[1] - prev[1]] : current
   for (;;) {
     const letter = read(/[\s,]*([MmLlHhVvCcSsQqTtAaZz])/y)
     if (letter) command = letter
@@ -200,36 +200,27 @@ export function outlines(d: string): Piece[][] {
     else if (command === "m") command = "l"
     const [bx, by] = command === command.toLowerCase() ? current : [0, 0]
     const point = (): Point => [bx + number(), by + number()]
-    const was = { cubicControl, quadraticControl }
+    const lastCubic = cubicControl,
+      lastQuadratic = quadraticControl
     cubicControl = quadraticControl = undefined
-    switch (command.toUpperCase()) {
+    const upper = command.toUpperCase()
+    switch (upper) {
       case "M":
         start = current = point()
         outline = undefined
         break
-      case "L": {
-        const end = point()
-        draw(straight(current, end), end)
+      case "L":
+        line(point())
         break
-      }
-      case "H": {
-        const end: Point = [bx + number(), current[1]]
-        draw(straight(current, end), end)
+      case "H":
+        line([bx + number(), current[1]])
         break
-      }
-      case "V": {
-        const end: Point = [current[0], by + number()]
-        draw(straight(current, end), end)
+      case "V":
+        line([current[0], by + number()])
         break
-      }
       case "C":
       case "S": {
-        const first: Point =
-          command.toUpperCase() === "C"
-            ? point()
-            : was.cubicControl
-              ? [2 * current[0] - was.cubicControl[0], 2 * current[1] - was.cubicControl[1]]
-              : current
+        const first = upper === "C" ? point() : reflect(lastCubic)
         const second = point(),
           end = point()
         draw(cubic(current, first, second, end), end)
@@ -238,30 +229,20 @@ export function outlines(d: string): Piece[][] {
       }
       case "Q":
       case "T": {
-        const control: Point =
-          command.toUpperCase() === "Q"
-            ? point()
-            : was.quadraticControl
-              ? [2 * current[0] - was.quadraticControl[0], 2 * current[1] - was.quadraticControl[1]]
-              : current
+        const control = upper === "Q" ? point() : reflect(lastQuadratic)
         const end = point()
         draw(quadratic(current, control, end), end)
         quadraticControl = control
         break
       }
       case "A": {
-        const rx = number(),
-          ry = number(),
-          tilt = number(),
-          large = flag(),
-          sweep = flag()
+        const args = [number(), number(), number(), flag(), flag()] as const
         const end = point()
-        draw(arc(current, end, { rx, ry, tilt, large, sweep }), end)
+        draw(arc(current, end, args), end)
         break
       }
       default:
-        if (current[0] !== start[0] || current[1] !== start[1])
-          draw(straight(current, start), start)
+        if (current[0] !== start[0] || current[1] !== start[1]) line(start)
         outline = undefined
     }
   }

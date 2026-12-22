@@ -1,30 +1,22 @@
 import type { Point3 } from "../geometry.ts"
-import { mesh, type Polygon, type Solid } from "./solid.ts"
-import { add, cross, dot, minus, unit } from "./vector.ts"
+import { area, mesh, type Polygon, type Solid } from "./solid.ts"
+import { bounds, dot, minus, norm } from "./vector.ts"
 
-/** The direction a loop faces, with its length set by the area it encloses. */
-function facing(loop: readonly Point3[]): Point3 {
-  let sum: Point3 = [0, 0, 0]
-  loop.forEach((b, i) => (sum = add(sum, cross(loop.at(i - 1)!, b))))
-  return sum
+/** Whether every point of a loop lies within tolerance of its mean plane. */
+function isFlat(loop: readonly Point3[], tolerance: number): boolean {
+  const normal = area([...loop.keys()], { points: loop })
+  const length = norm(normal)
+  if (!length) return false
+  const [low, high] = bounds(loop)
+  const limit = tolerance * norm(minus(high, low)) * length
+  return loop.every((p) => Math.abs(dot(minus(p, loop[0]!), normal)) < limit)
 }
 
-const size = (points: readonly Point3[]) =>
-  Math.hypot(
-    ...[0, 1, 2].map(
-      (i) => Math.max(...points.map((p) => p[i]!)) - Math.min(...points.map((p) => p[i]!)),
-    ),
-  )
-
 /** A four-sided patch, split along its shorter diagonal when its corners do not share a plane. */
-function patch([a, b, c, d]: readonly [Point3, Point3, Point3, Point3]): Polygon[] {
-  const quad = [a, b, c, d]
-  const normal = facing(quad)
-  const length = Math.hypot(...normal)
-  const flat =
-    length > 0 && quad.every((p) => Math.abs(dot(minus(p, a), normal)) / length < 1e-7 * size(quad))
-  if (flat) return [{ loops: [quad] }]
-  return Math.hypot(...minus(c, a)) <= Math.hypot(...minus(d, b))
+function patch(quad: readonly [Point3, Point3, Point3, Point3]): Polygon[] {
+  if (isFlat(quad, 1e-7)) return [{ loops: [quad] }]
+  const [a, b, c, d] = quad
+  return norm(minus(c, a)) <= norm(minus(d, b))
     ? [{ loops: [[a, b, c]] }, { loops: [[a, c, d]] }]
     : [{ loops: [[a, b, d]] }, { loops: [[b, c, d]] }]
 }
@@ -56,12 +48,7 @@ export function loft(
   if (!open)
     // The first end runs against the bands beside it, so it turns the other way.
     for (const end of [sections[0]!.toReversed(), sections.at(-1)!]) {
-      const normal = facing(end)
-      const length = Math.hypot(...normal)
-      if (
-        length === 0 ||
-        end.some((p) => Math.abs(dot(minus(p, end[0]!), unit(normal))) > 1e-6 * size(end))
-      )
+      if (!isFlat(end, 1e-6))
         throw new RangeError("The first and last sections of a closed loft must be flat")
       polygons.push({ loops: [end] })
     }

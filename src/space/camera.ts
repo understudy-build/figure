@@ -13,6 +13,11 @@ export type Camera = {
   readonly toEye: (point: Point3) => Point3
   /** Signed distance in front of the closest plane that can be drawn. */
   readonly clearance: (point: Point3) => number
+  /**
+   * Write what see gives for a point into a flat list, from an index on. A frame has thousands of
+   * points, which are then never allocated.
+   */
+  readonly write: (to: Float64Array) => (point: Point3, at: number) => void
   /** Infinite without perspective. */
   readonly distance: number
   readonly right: Point3
@@ -57,15 +62,26 @@ export function camera({
   const up = cross(out, right)
   const lens = distance < Infinity
   const eye = lens ? add(target, times(out, distance)) : target
-  const see = (point: Point3): Point3 => {
-    const p = minus(point, target)
-    const depth = dot(p, out)
+  const [ox, oy] = origin,
+    [tx, ty, tz] = target,
+    [rx, ry, rz] = right,
+    [ux, uy, uz] = up,
+    [wx, wy, wz] = out
+  const write: Camera["write"] = (to) => (point, at) => {
+    const x = point[0] - tx,
+      y = point[1] - ty,
+      z = point[2] - tz
+    const depth = x * wx + y * wy + z * wz
     const near = lens ? distance / (distance - depth) : 1
-    return [
-      origin[0] + dot(p, right) * zoom * near,
-      origin[1] - dot(p, up) * zoom * near,
-      lens ? near : depth,
-    ]
+    to[at] = ox + (x * rx + y * ry + z * rz) * zoom * near
+    to[at + 1] = oy - (x * ux + y * uy + z * uz) * zoom * near
+    to[at + 2] = lens ? near : depth
+  }
+  const page = new Float64Array(3),
+    put = write(page)
+  const see = (point: Point3): Point3 => {
+    put(point, 0)
+    return [page[0]!, page[1]!, page[2]!]
   }
   return {
     see,
@@ -75,6 +91,7 @@ export function camera({
     },
     toEye: (point) => (lens ? minus(eye, point) : out),
     clearance: (point) => (lens ? distance * 0.98 - dot(minus(point, target), out) : 1),
+    write,
     distance,
     right,
     up,

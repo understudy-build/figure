@@ -7,7 +7,7 @@ import {
   type ReactElement,
 } from "react"
 
-import type { Renderer, Attributes } from "../svg.ts"
+import type { Renderer } from "../svg.ts"
 import type { Theme } from "../theme.ts"
 import * as p from "./internal.ts"
 
@@ -17,11 +17,21 @@ export type { Attributes, ViewBox } from "../svg.ts"
 export type Mark = import("../svg.ts").Mark
 export type Point = import("../geometry.ts").Point
 
+const names = new Map([
+  ["class", "className"],
+  ["tabindex", "tabIndex"],
+])
+
+/** The React name of an SVG attribute. A drawing repeats a few names thousands of times. */
 function prop(name: string): string {
-  if (name === "class") return "className"
-  if (name === "tabindex") return "tabIndex"
-  if (name.startsWith("aria-") || name.startsWith("data-")) return name
-  return name.replace(/[-:]([a-z])/g, (_, letter: string) => letter.toUpperCase())
+  let known = names.get(name)
+  if (!known) {
+    known = /^(aria|data)-/.test(name)
+      ? name
+      : name.replace(/[-:]([a-z])/g, (_, letter: string) => letter.toUpperCase())
+    names.set(name, known)
+  }
+  return known
 }
 
 function style(css: string) {
@@ -37,19 +47,11 @@ function style(css: string) {
   )
 }
 
-function properties(attrs: Attributes) {
-  return Object.fromEntries(
-    Object.entries(attrs).map(([name, value]) => [
-      prop(name),
-      name === "style" ? style(String(value)) : value,
-    ]),
-  )
-}
 const render: Renderer<ReactElement> = (tag, { attrs, children }) => {
-  const props = properties(attrs)
-  return typeof children === "string"
-    ? createElement(tag, props, children)
-    : createElement(tag, props, ...children)
+  const props: Record<string, unknown> = {}
+  for (const name of Object.keys(attrs))
+    props[prop(name)] = name === "style" ? style(String(attrs[name])) : attrs[name]
+  return createElement(tag, props, ...(typeof children === "string" ? [children] : children))
 }
 const context = createContext<Theme>({})
 export function ThemeProvider({ theme, children }: p.ProviderProps<ReactNode>): ReactElement {

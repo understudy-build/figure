@@ -10,7 +10,7 @@ import {
   type Point3,
 } from "../src/index.ts"
 import * as space from "../src/space.ts"
-import { covers } from "../src/space/cover.ts"
+import { covers, look } from "../src/space/cover.ts"
 import { cross, dot, minus, mix, times, add, unit } from "../src/space/vector.ts"
 
 function strokes(svg: string, weight: number): number {
@@ -153,7 +153,10 @@ describe("hidden lines", () => {
           elevation: next() * 2 - 1,
           distance,
         })
-        const test = covers(solids, { camera, tolerance: 0.01 })
+        const test = covers(
+          solids.map((solid) => look(solid, camera)),
+          { camera, tolerance: 0.01 },
+        )
         for (let k = 0; k < 60; k++) {
           const anywhere = (): Point3 => [
             next() * 200 - 100,
@@ -164,7 +167,11 @@ describe("hidden lines", () => {
             b = anywhere()
           const p = camera.see(a),
             q = camera.see(b)
-          const spans = test.hidden(p, q)
+          test.line.set([...p, ...q])
+          const spans = Array.from({ length: test.search() }, (_, i) => [
+            test.spans[i * 2]!,
+            test.spans[i * 2 + 1]!,
+          ])
           for (let s = 0.05; s < 1; s += 0.1) {
             // Nearness weighs the two ends when a screen fraction maps back to the model.
             const weight = distance < Infinity ? q[2] / p[2] : 1
@@ -177,7 +184,7 @@ describe("hidden lines", () => {
             if (hit < 0.2) continue
             checked++
             if (hit < Infinity) covered++
-            const answer = spans.some(([from, to]) => s > from && s < to)
+            const answer = spans.some(([from, to]) => s > from! && s < to!)
             expect(answer).toBe(hit < Infinity)
           }
         }
@@ -223,7 +230,26 @@ const behind = (count: number) =>
 const hatching = (light: Point3, parts: space.Part[]) =>
   strokes(toSvg(space.view(space.camera(), parts, { light }).mark), 0.45)
 
+/** The length of every edge and outline of a pin with this many facets. */
+function rim(steps: number): number {
+  const pin = space.lathe(
+    [
+      [0, 0],
+      [10, 0],
+      [10, 20],
+      [0, 20],
+    ],
+    { steps },
+  )
+  const svg = toSvg(space.view(space.camera(), [{ solid: pin }]).mark)
+  return drawn(svg, outline) + drawn(svg, crease)
+}
+
 describe("drawing", () => {
+  it("draws a rim whole when its facets are shorter than a third of a pixel", () => {
+    expect(rim(360) / rim(60)).toBeCloseTo(1, 2)
+  })
+
   it("keeps a wire hidden however finely it is divided", () => {
     const block = space.box([40, 40, 40])
     for (const count of [1, 50, 400]) {
@@ -885,6 +911,19 @@ describe("stipple", () => {
       if (!seen(cameras[1]!, point)) continue
       const twin = Math.min(...sets[1]!.map((p) => Math.hypot(...minus(p, point))))
       expect(twin).toBeLessThan(0.05)
+    }
+  })
+
+  it("shows every dot on the near faces of a cube, however steeply it sees them", () => {
+    const cube = space.box([40, 40, 40])
+    for (const azimuth of [-1.4, -0.8, -0.2, 0.2, 0.8, 1.4]) {
+      const camera = space.camera({ azimuth, elevation: 0.4 })
+      // Lit from behind, so the three faces in view are in full shadow.
+      const { mark } = space.view(camera, [{ solid: cube, shade: true, hatch: "dot", pitch: 5 }], {
+        light: times(camera.out, -1),
+      })
+      // One dot in each square of 2.5 on three faces of 40 by 40.
+      expect(toSvg(mark).match(/h0/g)).toHaveLength(3 * 16 * 16)
     }
   })
 })
