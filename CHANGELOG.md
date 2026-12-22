@@ -1,5 +1,11 @@
 # @understudy-build/figure
 
+## 0.7.1
+
+### Patch Changes
+
+- [#31](https://github.com/understudy-build/figure/pull/31) [`37b9260`](https://github.com/understudy-build/figure/commit/37b926014a1e3a6703220edc36bc448553a4e2ee) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - `space.view` draws a frame in a little over half the time. Measured in Node on an Apple M1 Max, the turbofan study drops from about 23 ms to about 14 ms and the ball valve from about 19 ms to about 11 ms. `hatch: "dot"` now shades every face in view; it used to leave faces seen at a steep angle blank.
+
 ## 0.7.0
 
 ### Minor Changes
