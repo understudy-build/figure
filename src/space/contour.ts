@@ -1,5 +1,5 @@
 import type { Point3 } from "../geometry.ts"
-import { fan, hatch, type Row } from "./hatch.ts"
+import { fan, hatch, type Rows } from "./hatch.ts"
 import type { Face, Solid } from "./solid.ts"
 import { add, cross, dot, minus, times, unit } from "./vector.ts"
 
@@ -112,12 +112,12 @@ export function contour(
     grain: { axis, center, around, count },
     pitch,
     value,
-    draw,
+    rows,
   }: {
     grain: Grain
     pitch: number
     value: (normal: Point3) => number
-    draw: (row: Row) => void
+    rows: Rows
   },
 ): boolean {
   const facing = Math.abs(dot(face.normal, axis))
@@ -127,7 +127,7 @@ export function contour(
   if (!around && facing > 0.9) return false
   // The cap of a dome keeps its rings. Only a flat end radiates.
   if ((around && (face.curved || facing < 0.9)) || holds)
-    hatch(solid, face, { across: axis, pitch, offset: dot(center, axis), value, draw })
-  else fan(solid, face, { axis, center, count, value, draw })
+    hatch(solid, face, { across: axis, pitch, offset: dot(center, axis), value, rows })
+  else fan(solid, face, { axis, center, count, value, rows })
   return true
 }

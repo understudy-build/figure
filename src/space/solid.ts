@@ -30,16 +30,66 @@ export type Solid = {
 /** Loops share one plane. The first is the outline and the rest are holes. */
 export type Polygon = { readonly loops: readonly Loop[]; readonly section?: boolean }
 
-/** Points closer than this grid are one point. */
-const key = ([x, y, z]: Point3) =>
-  Math.round(x * 1e5) + "," + Math.round(y * 1e5) + "," + Math.round(z * 1e5)
+/** Points in one cell of this many to a unit are one point. */
+const grid = 1e5
 
-function area(loop: Loop): Point3 {
-  const origin = loop[0]!
-  let sum: Point3 = [0, 0, 0]
-  for (let i = 1; i + 1 < loop.length; i++)
-    sum = add(sum, cross(minus(loop[i]!, origin), minus(loop[i + 1]!, origin)))
-  return sum
+/** Points without repeats, found by open addressing. */
+class Weld {
+  readonly points: Point3[] = []
+  readonly #slots: Int32Array
+  readonly #cells: Float64Array
+
+  /** Room for count points at most. */
+  constructor(count: number) {
+    this.#slots = new Int32Array(2 << (32 - Math.clz32(count)))
+    this.#cells = new Float64Array(count * 3)
+  }
+
+  /** The index of a point, which is new unless one is known in its cell. */
+  add(point: Point3): number {
+    const x = Math.round(point[0] * grid),
+      y = Math.round(point[1] * grid),
+      z = Math.round(point[2] * grid)
+    if (!Number.isFinite(x + y + z)) throw new RangeError("Expected finite coordinates")
+    const slots = this.#slots,
+      cells = this.#cells,
+      mask = slots.length - 1
+    let hash = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)
+    hash = Math.imul(hash ^ (hash >>> 15), 0x85ebca6b)
+    for (let slot = (hash ^ (hash >>> 13)) & mask; ; slot = (slot + 1) & mask) {
+      const known = slots[slot]! - 1,
+        at = known * 3
+      if (known < 0) {
+        const index = this.points.length
+        cells[index * 3] = x
+        cells[index * 3 + 1] = y
+        cells[index * 3 + 2] = z
+        slots[slot] = index + 1
+        this.points.push(point)
+        return index
+      }
+      if (cells[at] === x && cells[at + 1] === y && cells[at + 2] === z) return known
+    }
+  }
+}
+
+/** Twice the area of a loop, as a vector along its normal. */
+function area(loop: readonly number[], points: readonly Point3[]): Point3 {
+  const [ox, oy, oz] = points[loop[0]!]!
+  let [bx, by, bz] = points[loop[1]!]!
+  let x = 0,
+    y = 0,
+    z = 0
+  for (let i = 2; i < loop.length; i++) {
+    const [cx, cy, cz] = points[loop[i]!]!
+    x += (by - oy) * (cz - oz) - (bz - oz) * (cy - oy)
+    y += (bz - oz) * (cx - ox) - (bx - ox) * (cz - oz)
+    z += (bx - ox) * (cy - oy) - (by - oy) * (cx - ox)
+    bx = cx
+    by = cy
+    bz = cz
+  }
+  return [x, y, z]
 }
 
 /** Faces that turn by less than this many radians read as one smooth surface. */
@@ -58,48 +108,64 @@ export function assemble<P extends Polygon>(
   polygons: readonly P[],
   { crease = gentle, joint }: { crease?: number; joint?: (a: P, b: P) => boolean | undefined } = {},
 ): Solid {
-  const points: Point3[] = []
-  const known = new Map<string, number>()
-  const weld = (point: Point3): number => {
-    if (!point.every(Number.isFinite)) throw new RangeError("Expected finite coordinates")
-    const cell = key(point)
-    const index = known.get(cell) ?? points.length
-    if (index === points.length) {
-      known.set(cell, index)
-      points.push(point)
-    }
-    return index
-  }
+  let count = 0
+  for (const { loops } of polygons) for (const loop of loops) count += loop.length
+  const pool = new Weld(count)
+  const { points } = pool
   const faces: { loops: number[][]; normal: Point3; size: number; section: boolean; source: P }[] =
     []
   let volume = 0
   for (const polygon of polygons) {
     const { loops: given, section = false } = polygon
-    const loops = given
-      .map((loop) => loop.map(weld).filter((index, i, all) => index !== all.at(i - 1)))
-      .filter((loop) => loop.length > 2)
+    const loops: number[][] = []
+    for (const loop of given) {
+      const ids: number[] = []
+      for (const point of loop) {
+        const id = pool.add(point)
+        if (id !== ids.at(-1)) ids.push(id)
+      }
+      while (ids.length > 1 && ids[0] === ids.at(-1)) ids.shift()
+      if (ids.length > 2) loops.push(ids)
+    }
     if (!loops.length) continue
-    const sum = loops
-      .map((loop) => area(loop.map((i) => points[i]!)))
-      .reduce(add, [0, 0, 0] as Point3)
-    const size = Math.hypot(...sum)
+    let x = 0,
+      y = 0,
+      z = 0
+    for (const loop of loops) {
+      const [u, v, w] = area(loop, points)
+      x += u
+      y += v
+      z += w
+    }
+    const size = Math.hypot(x, y, z)
     if (size < 1e-9) continue
-    volume += dot(sum, points[loops[0]![0]!]!)
-    faces.push({ loops, normal: unit(sum), size, section, source: polygon })
+    volume += dot([x, y, z], points[loops[0]![0]!]!)
+    faces.push({ loops, normal: unit([x, y, z]), size, section, source: polygon })
   }
 
-  const shared = new Map<number, { ends: [number, number]; faces: number[] }>()
+  // Edges that leave a point for one with a higher index, as a chain through next.
+  const heads = new Int32Array(points.length).fill(-1),
+    next: number[] = []
+  const shared: { ends: [number, number]; faces: number[] }[] = []
   faces.forEach(({ loops }, f) => {
-    for (const loop of loops)
-      loop.forEach((b, i) => {
-        const a = loop.at(i - 1)!
-        const pair = Math.min(a, b) * points.length + Math.max(a, b)
-        const edge = shared.get(pair)
-        if (edge) edge.faces.push(f)
-        else shared.set(pair, { ends: [a, b], faces: [f] })
-      })
+    for (const loop of loops) {
+      let a = loop.at(-1)!
+      for (const b of loop) {
+        const low = Math.min(a, b),
+          high = a + b - low
+        let e = heads[low]!
+        while (e >= 0 && shared[e]!.ends[0] + shared[e]!.ends[1] !== low + high) e = next[e]!
+        if (e >= 0) shared[e]!.faces.push(f)
+        else {
+          next.push(heads[low]!)
+          heads[low] = shared.length
+          shared.push({ ends: [a, b], faces: [f] })
+        }
+        a = b
+      }
+    }
   })
-  const closed = [...shared.values()].every((edge) => edge.faces.length % 2 === 0)
+  const closed = shared.every((edge) => edge.faces.length % 2 === 0)
   if (closed && volume < 0)
     for (const face of faces) {
       for (const loop of face.loops) loop.reverse()
@@ -107,24 +173,33 @@ export function assemble<P extends Polygon>(
     }
 
   const limit = Math.cos(crease)
-  const around = new Map<number, { face: number; angle: number }[]>()
+  /** The faces around each point, with the angle each takes up there. */
+  const around: { face: number; angle: number }[][] = points.map(() => [])
   faces.forEach(({ loops }, face) => {
-    for (const loop of loops)
-      loop.forEach((index, i) => {
-        const a = minus(points[loop.at(i - 1)!]!, points[index]!)
-        const b = minus(points[loop[(i + 1) % loop.length]!]!, points[index]!)
-        const angle = Math.atan2(Math.hypot(...cross(a, b)), dot(a, b))
-        const list = around.get(index)
-        if (list) list.push({ face, angle })
-        else around.set(index, [{ face, angle }])
-      })
+    for (const loop of loops) {
+      let before = points[loop.at(-1)!]!,
+        at = points[loop[0]!]!
+      for (let i = 0; i < loop.length; i++) {
+        const after = points[loop[i + 1 < loop.length ? i + 1 : 0]!]!
+        const a = minus(before, at),
+          b = minus(after, at)
+        const [x, y, z] = cross(a, b)
+        around[loop[i]!]!.push({
+          face,
+          angle: Math.atan2(Math.sqrt(x * x + y * y + z * z), dot(a, b)),
+        })
+        before = at
+        at = after
+      }
+    }
   })
   const sharp = (a: number, b: number) =>
     faces[a]!.section !== faces[b]!.section ||
     (joint?.(faces[a]!.source, faces[b]!.source) ?? dot(faces[a]!.normal, faces[b]!.normal) < limit)
-  const edges = Array.from(shared.values(), (edge) => ({
-    ...edge,
-    crease: edge.faces.length !== 2 || sharp(edge.faces[0]!, edge.faces[1]!),
+  const edges = shared.map(({ ends, faces: near }) => ({
+    ends,
+    faces: near,
+    crease: near.length !== 2 || sharp(near[0]!, near[1]!),
   }))
   // At the points a crease of the surface itself touches, the pairs of faces that meet smoothly.
   const creased = new Map<number, number[][]>()
@@ -134,12 +209,16 @@ export function assemble<P extends Polygon>(
   for (const { ends, crease: drawn, faces: near } of edges)
     if (!drawn) for (const end of ends) creased.get(end)?.push(near)
   // Away from creases every face at a point agrees on the normal, so work it out once.
-  const agreed = new Map<number, Point3>()
-  for (const [index, near] of around)
-    if (near.every(({ face: a }, i) => near.every(({ face: b }, k) => k <= i || !sharp(a, b))))
-      agreed.set(index, blend(near))
+  const agreed = around.map((near) => (smooth(near) ? blend(near) : undefined))
+  function smooth(near: readonly { face: number }[]): boolean {
+    for (let i = 0; i < near.length; i++)
+      for (let k = i + 1; k < near.length; k++)
+        if (sharp(near[i]!.face, near[k]!.face)) return false
+    return near.length > 0
+  }
   function blend(near: readonly { face: number; angle: number }[]): Point3 {
-    const least = Math.min(...near.map(({ face }) => faces[face]!.size))
+    let least = Infinity
+    for (const { face } of near) least = Math.min(least, faces[face]!.size)
     let x = 0,
       y = 0,
       z = 0
@@ -156,9 +235,9 @@ export function assemble<P extends Polygon>(
     return Math.hypot(x, y, z) > 1e-9 ? unit([x, y, z]) : faces[near[0]!.face]!.normal
   }
   const corner = (f: number, index: number): Point3 => {
-    const same = agreed.get(index)
+    const same = agreed[index]
     if (same) return same
-    const near = around.get(index)!
+    const near = around[index]!
     const pairs = creased.get(index)
     if (pairs) {
       // The faces reached without crossing a crease share one normal, so no outline can slip
@@ -170,12 +249,12 @@ export function assemble<P extends Polygon>(
             for (const face of pair) if (!reached.includes(face)) reached.push(face)
       return blend(near.filter(({ face }) => reached.includes(face)))
     }
-    const smooth = near.filter(({ face }) => !sharp(f, face))
+    const joined = near.filter(({ face }) => !sharp(f, face))
     // Smooth steps that add up to a sharp turn mean the surface comes to a point here.
-    const tip = smooth.some(({ face }) =>
+    const tip = joined.some(({ face }) =>
       near.some(({ face: third }) => !sharp(face, third) && sharp(f, third)),
     )
-    return tip ? [0, 0, 0] : blend(smooth)
+    return tip ? [0, 0, 0] : blend(joined)
   }
   return {
     points,
@@ -327,7 +406,8 @@ export function creases({ faces, edges }: Solid): (f: number, g: number) => bool
 }
 
 // A corner that lies on a cutting plane leaves an empty sliver on one side of it.
-const filled = (loops: readonly Loop[]) => loops.filter((loop) => Math.hypot(...area(loop)) > 1e-9)
+const filled = (loops: readonly Loop[]) =>
+  loops.filter((loop) => Math.hypot(...area([...loop.keys()], loop)) > 1e-9)
 
 export type Plane = { readonly normal: Point3; readonly offset?: number }
 
@@ -354,13 +434,25 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
       return Math.abs(h) < 1e-7 ? 0 : h
     }
     return list.flatMap((piece) => {
+      let over = false,
+        under = false,
+        flush = true
+      for (const loop of piece.loops)
+        for (const p of loop) {
+          const h = height(p)
+          if (h > 0) over = true
+          else under = true
+          if (h !== 0) flush = false
+        }
+      const facing = flush && dot(piece.normal, normal) < 0
+      // Most faces lie wholly on one side of the plane and stay as they are.
+      if (!over || !under) return [{ ...piece, inFront: [...piece.inFront, over || facing] }]
       const { below, above } = split(piece.loops, { height, along: cross(piece.normal, normal) })
-      const flush = piece.loops.every((loop) => loop.every((p) => height(p) === 0))
       return [
         {
           ...piece,
           loops: filled(below),
-          inFront: [...piece.inFront, flush && dot(piece.normal, normal) < 0],
+          inFront: [...piece.inFront, false],
         },
         { ...piece, loops: filled(above), inFront: [...piece.inFront, true] },
       ].filter(({ loops }) => loops.length)
@@ -399,27 +491,31 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
 
 /** Follow directed links end to end into loops. */
 function chain(links: readonly [Point3, Point3][]): Loop[] {
-  const next = new Map<string, Point3[]>()
-  const directed = links.filter(([a, b]) => key(a) !== key(b))
-  const travelled = new Set(directed.map(([a, b]) => key(a) + ">" + key(b)))
-  for (const [a, b] of directed) {
+  const pool = new Weld(links.length * 2)
+  const directed = links
+    .map(([a, b]) => ({ from: pool.add(a), to: pool.add(b), at: b }))
+    .filter(({ from, to }) => from !== to)
+  const size = pool.points.length
+  const travelled = new Set(directed.map(({ from, to }) => from * size + to))
+  const next = new Map<number, { to: number; at: Point3 }[]>()
+  for (const { from, to, at } of directed) {
     // A flush face and its neighbor travel the same edge both ways. Neither opens a section.
-    if (travelled.has(key(b) + ">" + key(a))) continue
-    const ends = next.get(key(a))
-    if (ends) ends.push(b)
-    else next.set(key(a), [b])
+    if (travelled.has(to * size + from)) continue
+    const ends = next.get(from)
+    if (ends) ends.push({ to, at })
+    else next.set(from, [{ to, at }])
   }
   const loops: Loop[] = []
   for (const [start, ends] of next)
     while (ends.length) {
       const loop: Point3[] = []
-      let at = start
+      let from = start
       for (;;) {
-        const to = next.get(at)?.pop()
-        if (!to) break
-        loop.push(to)
-        at = key(to)
-        if (at === start) break
+        const link = next.get(from)?.pop()
+        if (!link) break
+        loop.push(link.at)
+        from = link.to
+        if (from === start) break
       }
       if (loop.length > 2) loops.push(loop)
     }

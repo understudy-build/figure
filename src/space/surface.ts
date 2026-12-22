@@ -14,9 +14,9 @@ import {
 } from "../outline.ts"
 import { element, group, type Attributes, type Mark, type Renderer } from "../svg.ts"
 import type { Tone } from "../theme.ts"
-import { outside } from "./cover.ts"
 import { expose, visiblePath, over, type Scene } from "./expose.ts"
 import { pose, type Pose } from "./solid.ts"
+import { short } from "./trace.ts"
 import { mix } from "./vector.ts"
 
 /** A part that draws itself, so a view without one leaves this module out of the bundle. */
@@ -32,7 +32,6 @@ const speck = 0.35
 // Part of a label's box that has to be in view, so rounding never hides a whole label.
 const whole = 0.999
 
-const short = (value: number) => Math.round(value * 100) / 100
 const fine = (value: number) => Math.round(value * 1e5) / 1e5
 
 function rest(attrs: Attributes, keep: readonly string[] = []): Record<string, string | number> {
@@ -128,9 +127,14 @@ function project(
           q = b.seen ?? camera.see(mix(a.at, b.at, (ca / (ca - cb)) * 0.9999))
         const length = Math.hypot(q[0] - p[0], q[1] - p[1])
         if (length < 1e-9) continue
-        const shown = outside(eye.hidden(p, q), speck / length)
-        if (!shown.length) flush()
-        for (const [from, to] of shown) {
+        eye.line.set(p)
+        eye.line.set(q, 3)
+        const parts = eye.show(speck / length),
+          { spans } = eye
+        if (!parts) flush()
+        for (let k = 0; k < parts; k++) {
+          const from = spans[k * 2]!,
+            to = spans[k * 2 + 1]!
           if (from > 0 || !a.seen || !run.length) {
             flush()
             run.push(p[0] + (q[0] - p[0]) * from, p[1] + (q[1] - p[1]) * from)

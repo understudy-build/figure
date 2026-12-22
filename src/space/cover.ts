@@ -1,21 +1,14 @@
-import type { Point3 } from "../geometry.ts"
-import type { Camera } from "./camera.ts"
-import type { Solid } from "./solid.ts"
+import type { Point, Point3 } from "../geometry.ts"
+import type { Camera, Lens } from "./camera.ts"
+import type { Sight } from "./shape.ts"
 import { split, type Loop } from "./split.ts"
-import { cross, dot, minus, unit } from "./vector.ts"
+import { cross, minus, unit } from "./vector.ts"
 
 export type Box = [x0: number, y0: number, x1: number, y1: number]
+/** Nearness over a flat face is a * x + b * y + c. */
+export type Plane = { readonly a: number; readonly b: number; readonly c: number }
 /** One face as a camera sees it. */
-export type Cover = {
-  xs: Float64Array
-  ys: Float64Array
-  /** Where each loop ends in xs and ys. */
-  ends: number[]
-  /** Nearness over the face is a * x + b * y + c. */
-  a: number
-  b: number
-  c: number
-}
+export type Cover = Plane & { readonly loops: readonly (readonly Point[])[] }
 export type Interval = [from: number, to: number]
 
 /** Keep the part of a face that is in front of the lens. */
@@ -51,7 +44,7 @@ function pieces(loops: readonly Loop[], depth = 0): (readonly Loop[])[] {
 }
 
 /** Fit a plane through projected points with Newell's sums. */
-export function fit(loops: readonly Loop[]): Pick<Cover, "a" | "b" | "c"> | undefined {
+export function fit(loops: readonly Loop[]): Plane | undefined {
   let nx = 0,
     ny = 0,
     nz = 0,
@@ -81,34 +74,64 @@ export function fit(loops: readonly Loop[]): Pick<Cover, "a" | "b" | "c"> | unde
   return { a, b, c: (mw - a * mx - b * my) / size }
 }
 
+/** Numbers kept for each face: plane a, b, c with nearness a * x + b * y + c, nearest, box. */
+const stride = 8
+
 /**
- * Every face that can hide something, flattened to screen space. Corners of all faces share xs,
- * ys and ws; a face's loops end at the indices in ends from its first loop to its last.
+ * Every face that can hide something, flattened to screen space. Faces keep the order of the model,
+ * where neighbors on the page mostly follow each other. Face f has the loops from loops[f] up to
+ * loops[f + 1], and loop l has the corners from ends[l] up to ends[l + 1].
  */
 type Faces = {
-  xs: number[]
-  ys: number[]
-  /** Nearness at each corner. */
-  ws: number[]
-  ends: number[]
-  /** Eight numbers per face: plane a, b, c with nearness a * x + b * y + c, nearest, box. */
-  planes: number[]
-  /** Where each face's loops end in ends. */
-  loops: number[]
+  count: number
+  /** Two numbers for each corner. */
+  corners: Float64Array
+  ends: Int32Array
+  planes: Float64Array
+  loops: Int32Array
 }
 
-/** Project each point once, then fit a plane to each face with Newell's sums. */
-function flatten(solids: readonly Solid[], camera: Camera): Faces {
-  const faces: Faces = { xs: [], ys: [], ws: [], ends: [], planes: [], loops: [] }
-  const { xs, ys, ws, ends, planes } = faces
-  const corners = (loops: readonly Loop[]) => {
-    for (const loop of loops) {
+const copied = <T extends Float64Array | Int32Array>(from: T, to: T): T => {
+  to.set(from)
+  return to
+}
+
+/** Gather every face in view and fit a plane to each with Newell's sums. */
+function flatten(sights: readonly Sight[], camera: Camera): Faces {
+  let room = 0,
+    rings = 1,
+    count = 0
+  for (const { shape } of sights) {
+    room += shape.corners.length
+    rings += shape.ends.length - 1
+    count += shape.count
+  }
+  // Only a large face broken into pieces outgrows these.
+  let corners = new Float64Array(room * 2),
+    ws = new Float64Array(room),
+    ends = new Int32Array(rings),
+    loops = new Int32Array(count + 1),
+    planes = new Float64Array(count * stride)
+  let size = 0,
+    ring = 0,
+    face = 0
+  /** Make room for one more loop. */
+  const reserve = (length: number) => {
+    if (ring + 1 === ends.length) ends = copied(ends, new Int32Array(ring * 2 + 16))
+    if (size + length <= ws.length) return
+    const more = ws.length * 2 + length
+    corners = copied(corners, new Float64Array(more * 2))
+    ws = copied(ws, new Float64Array(more))
+  }
+  const append = (piece: readonly Loop[]) => {
+    for (const loop of piece) {
+      reserve(loop.length)
       for (const [x, y, w] of loop) {
-        xs.push(x)
-        ys.push(y)
-        ws.push(w)
+        corners[size * 2] = x
+        corners[size * 2 + 1] = y
+        ws[size++] = w
       }
-      ends.push(xs.length)
+      ends[++ring] = size
     }
   }
   const close = (start: number, a: number, b: number, c: number) => {
@@ -117,59 +140,64 @@ function flatten(solids: readonly Solid[], camera: Camera): Faces {
       x1 = -Infinity,
       y1 = -Infinity,
       nearest = -Infinity
-    for (let i = start; i < xs.length; i++) {
-      x0 = Math.min(x0, xs[i]!)
-      y0 = Math.min(y0, ys[i]!)
-      x1 = Math.max(x1, xs[i]!)
-      y1 = Math.max(y1, ys[i]!)
-      nearest = Math.max(nearest, ws[i]!)
+    for (let i = start; i < size; i++) {
+      const x = corners[i * 2]!,
+        y = corners[i * 2 + 1]!,
+        w = ws[i]!
+      if (x < x0) x0 = x
+      if (x > x1) x1 = x
+      if (y < y0) y0 = y
+      if (y > y1) y1 = y
+      if (w > nearest) nearest = w
     }
-    planes.push(a, b, c, nearest, x0, y0, x1, y1)
-    faces.loops.push(ends.length)
-  }
-  const drop = (start: number, loops: number) => {
-    xs.length = ys.length = ws.length = start
-    ends.length = loops
-  }
-  for (const { points, faces: list, closed } of solids) {
-    // 0: not seen yet, 1: projected into seen, 2: behind the lens.
-    const state = new Uint8Array(points.length)
-    const seen = new Float64Array(points.length * 3)
-    const look = (i: number) => {
-      if (!state[i]) {
-        const point = points[i]!
-        state[i] = camera.clearance(point) > 0 ? 1 : 2
-        if (state[i] === 1) {
-          const [x, y, w] = camera.see(point)
-          seen[i * 3] = x
-          seen[i * 3 + 1] = y
-          seen[i * 3 + 2] = w
-        }
-      }
-      return state[i]
+    if ((face + 1) * stride > planes.length) {
+      planes = copied(planes, new Float64Array(planes.length * 2 + stride))
+      loops = copied(loops, new Int32Array(planes.length / stride + 1))
     }
-    for (const { loops, normal } of list) {
-      if (closed && dot(normal, camera.toEye(points[loops[0]![0]!]!)) <= 0) continue
-      const start = xs.length,
-        first = ends.length
+    const at = face * stride
+    planes[at] = a
+    planes[at + 1] = b
+    planes[at + 2] = c
+    planes[at + 3] = nearest
+    planes[at + 4] = x0
+    planes[at + 5] = y0
+    planes[at + 6] = x1
+    planes[at + 7] = y1
+    loops[++face] = ring
+  }
+  for (const { shape, points, page, front, behind, closed } of sights)
+    for (let f = 0; f < shape.count; f++) {
+      if (closed && !front[f]) continue
+      const start = size,
+        first = ring
       let clear = true
-      for (const loop of loops) for (const i of loop) if (look(i) === 2) clear = false
-      if (clear)
-        for (const loop of loops) {
-          for (const i of loop) {
-            xs.push(seen[i * 3]!)
-            ys.push(seen[i * 3 + 1]!)
-            ws.push(seen[i * 3 + 2]!)
-          }
-          ends.push(xs.length)
+      for (let l = shape.loops[f]!; l < shape.loops[f + 1]!; l++) {
+        const from = shape.ends[l]!,
+          to = shape.ends[l + 1]!
+        reserve(to - from)
+        for (let k = from; k < to; k++) {
+          const i = shape.corners[k]!
+          if (behind?.[i]) clear = false
+          corners[size * 2] = page[i * 3]!
+          corners[size * 2 + 1] = page[i * 3 + 1]!
+          ws[size++] = page[i * 3 + 2]!
         }
-      else
-        corners(
-          inFront(
-            loops.map((loop) => loop.map((i) => points[i]!)),
-            camera,
-          ).map((loop) => loop.map(camera.see)),
-        )
+        ends[++ring] = size
+      }
+      if (!clear) {
+        size = start
+        ring = first
+        const cut: Point3[][] = []
+        for (let l = shape.loops[f]!; l < shape.loops[f + 1]!; l++) {
+          const loop: Point3[] = []
+          for (let k = shape.ends[l]!; k < shape.ends[l + 1]!; k++) {
+            const i = shape.corners[k]! * 3
+            loop.push([points[i]!, points[i + 1]!, points[i + 2]!])
+          }
+          cut.push(loop)
+        }
+        append(inFront(cut, camera).map((loop) => loop.map(camera.see)))
+      }
       let nx = 0,
         ny = 0,
         nz = 0,
@@ -177,14 +205,14 @@ function flatten(solids: readonly Solid[], camera: Camera): Faces {
         my = 0,
         mw = 0,
         from = start
-      for (let e = first; e < ends.length; e++) {
-        const to = ends[e]!
-        let px = xs[to - 1]!,
-          py = ys[to - 1]!,
+      for (let e = first; e < ring; e++) {
+        const to = ends[e + 1]!
+        let px = corners[to * 2 - 2]!,
+          py = corners[to * 2 - 1]!,
           pw = ws[to - 1]!
         for (let i = from; i < to; i++) {
-          const x = xs[i]!,
-            y = ys[i]!,
+          const x = corners[i * 2]!,
+            y = corners[i * 2 + 1]!,
             w = ws[i]!
           nx += (py - y) * (pw + w)
           ny += (pw - w) * (px + x)
@@ -200,291 +228,446 @@ function flatten(solids: readonly Solid[], camera: Camera): Faces {
       }
       // A face seen edge on covers nothing.
       if (Math.abs(nz) < 1e-6) {
-        drop(start, first)
+        size = start
+        ring = first
         continue
       }
-      const size = xs.length - start
+      const length = size - start
       const a = -nx / nz,
         b = -ny / nz
-      const c = (mw - a * mx - b * my) / size
-      if (size <= 20) {
+      const c = (mw - a * mx - b * my) / length
+      if (length <= 20) {
         close(start, a, b, c)
         continue
       }
       const flat: Point3[][] = []
-      for (let e = first, i = start; e < ends.length; e++) {
+      for (let e = first, i = start; e < ring; e++) {
         const loop: Point3[] = []
-        for (; i < ends[e]!; i++) loop.push([xs[i]!, ys[i]!, ws[i]!])
+        for (; i < ends[e + 1]!; i++) loop.push([corners[i * 2]!, corners[i * 2 + 1]!, ws[i]!])
         flat.push(loop)
       }
-      drop(start, first)
+      size = start
+      ring = first
       for (const piece of pieces(flat)) {
-        const begin = xs.length
-        corners(piece)
+        const begin = size
+        append(piece)
         close(begin, a, b, c)
       }
     }
-  }
-  return faces
+  return { count: face, corners, ends, planes, loops }
 }
 
-export type Covers = {
-  /** The parts of a segment that some face hides, as sorted fractions of its drawn length. */
-  readonly hidden: (a: Point3, b: Point3) => Interval[]
-  /** Every face whose bounds meet a box on the page. */
-  readonly within: (box: Box) => Cover[]
-}
-
-/** The parts of 0 to 1 outside sorted intervals, ignoring slivers too small to see. */
-export function outside(intervals: readonly Interval[], gap: number): Interval[] {
-  if (!intervals.length) return [[0, 1]]
-  const out: Interval[] = []
-  let at = 0
-  const keep = (from: number, to: number) => {
-    // Drop short lines before closing short gaps, or a short hidden line would reappear.
-    if (to - from <= gap) return
-    const last = out.at(-1)
-    if (last && from - last[1] < gap) last[1] = to
-    else out.push([from, to])
-  }
-  for (const [from, to] of intervals) {
-    keep(at, from)
-    at = Math.max(at, to)
-  }
-  keep(at, 1)
-  return out
-}
-
-/** Index every face that can hide something, as seen by one camera. */
-export function covers(
-  solids: readonly Solid[],
-  { camera, tolerance }: { camera: Camera; tolerance: number },
-): Covers {
-  const flat = flatten(solids, camera)
-  const { ends, planes, loops } = flat
-  const count = loops.length
-  const xs = Float64Array.from(flat.xs),
-    ys = Float64Array.from(flat.ys)
-  // Each cell lists its nearest faces first, so a search stops at the first one behind the line.
-  const order = Array.from({ length: count }, (_, f) => f).toSorted(
-    (f, g) => planes[g * 8 + 3]! - planes[f * 8 + 3]!,
-  )
-  const faces = new Float64Array(count * 8)
-  // Face f has the loops that end at ends[starts[f]] up to ends[stops[f]].
-  const starts = new Int32Array(count),
-    stops = new Int32Array(count)
-  order.forEach((source, f) => {
-    for (let k = 0; k < 8; k++) faces[f * 8 + k] = planes[source * 8 + k]!
-    starts[f] = source ? loops[source - 1]! : 0
-    stops[f] = loops[source]!
-  })
-  let left = Infinity,
-    top = Infinity,
-    right = -Infinity,
-    bottom = -Infinity
+/** Faces from nearest to farthest. */
+function nearestFirst({ count, planes }: Faces): Float64Array {
+  let low = Infinity,
+    high = -Infinity
   for (let f = 0; f < count; f++) {
-    left = Math.min(left, faces[f * 8 + 4]!)
-    top = Math.min(top, faces[f * 8 + 5]!)
-    right = Math.max(right, faces[f * 8 + 6]!)
-    bottom = Math.max(bottom, faces[f * 8 + 7]!)
+    const nearest = planes[f * stride + 3]!
+    low = Math.min(low, nearest)
+    high = Math.max(high, nearest)
   }
-  const width = right - left || 1,
-    height = bottom - top || 1
-  const cells = Math.max(1, Math.min(72, Math.ceil(Math.sqrt(count))))
-  const cell = (value: number, size: number) =>
-    Math.max(0, Math.min(cells - 1, Math.floor((value / size) * cells)))
-  // Cell k lists faces from grid[offsets[k]] up to grid[offsets[k + 1]].
-  const offsets = new Int32Array(cells * cells + 1)
-  let grid = new Int32Array(0)
-  // Count the faces in each cell, then file them.
-  for (const pass of [0, 1]) {
-    const fill = offsets.slice(0, -1)
+  // Pack depth and face into one number, which sorts without a callback. Rounding can only swap
+  // faces a 2^31st of the scene apart, far inside the tolerance.
+  const scale = 2 ** 31 / (high - low || 1)
+  const keys = new Float64Array(count)
+  for (let f = 0; f < count; f++)
+    keys[f] = Math.floor((high - planes[f * stride + 3]!) * scale) * 2 ** 21 + f
+  keys.sort()
+  for (let f = 0; f < count; f++) keys[f] = keys[f]! % 2 ** 21
+  return keys
+}
+
+// Cells along each side of the page at most.
+const most = 72
+/** The cell a position falls in, counted in cells from the edge of the page. */
+const cell = (at: number, cells: number) => Math.max(0, Math.min(cells - 1, Math.floor(at)))
+
+/** Every face that can hide something, indexed as one camera sees it. */
+export class Covers {
+  /** Both ends of the segment to look for, on the page. */
+  readonly line: Float64Array = new Float64Array(6)
+  /** What the last search found, as sorted from, to pairs in fractions of the drawn length. */
+  spans: Float64Array = new Float64Array(64)
+
+  readonly #tolerance: number
+  readonly #distance: number
+  readonly #count: number
+  readonly #corners: Float64Array
+  readonly #ends: Int32Array
+  readonly #loops: Int32Array
+  readonly #planes: Float64Array
+  // Cell k lists faces from grid[offsets[k]] up to grid[offsets[k + 1]], nearest first, so a search
+  // stops at the first one behind the line.
+  readonly #offsets: Int32Array
+  readonly #grid: Int32Array
+  readonly #cells: number
+  readonly #box: Box
+  // Cells per pixel.
+  readonly #across: number
+  readonly #down: number
+  // A face in several cells is looked at once per search.
+  readonly #stamps: Uint32Array
+  #stamp = 0
+  readonly #crossings: Float64Array
+
+  constructor(
+    sights: readonly Sight[],
+    { camera, lens, tolerance }: { camera: Camera; lens: Lens; tolerance: number },
+  ) {
+    const faces = flatten(sights, camera)
+    const { count, corners, ends, planes, loops } = faces
+    const order = nearestFirst(faces)
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity,
+      longest = 0
     for (let f = 0; f < count; f++) {
-      const x0 = cell(faces[f * 8 + 4]! - left, width),
-        x1 = cell(faces[f * 8 + 6]! - left, width),
-        y1 = cell(faces[f * 8 + 7]! - top, height)
-      for (let y = cell(faces[f * 8 + 5]! - top, height); y <= y1; y++)
-        for (let k = y * cells + x0; k <= y * cells + x1; k++)
-          if (pass) grid[fill[k]!++] = f
-          else offsets[k + 1]!++
+      const at = f * stride
+      longest = Math.max(longest, ends[loops[f + 1]!]! - ends[loops[f]!]!)
+      left = Math.min(left, planes[at + 4]!)
+      top = Math.min(top, planes[at + 5]!)
+      right = Math.max(right, planes[at + 6]!)
+      bottom = Math.max(bottom, planes[at + 7]!)
     }
-    if (pass) break
+    const cells = Math.max(1, Math.min(most, Math.ceil(Math.sqrt(count))))
+    const across = cells / (right - left || 1),
+      down = cells / (bottom - top || 1)
+    // Count the faces in each cell, then file them.
+    const offsets = new Int32Array(cells * cells + 1),
+      reach = new Int32Array(count * 4)
+    for (let f = 0; f < count; f++) {
+      const at = f * stride
+      const x0 = cell((planes[at + 4]! - left) * across, cells),
+        y0 = cell((planes[at + 5]! - top) * down, cells),
+        x1 = cell((planes[at + 6]! - left) * across, cells),
+        y1 = cell((planes[at + 7]! - top) * down, cells)
+      reach[f * 4] = x0
+      reach[f * 4 + 1] = y0
+      reach[f * 4 + 2] = x1
+      reach[f * 4 + 3] = y1
+      for (let y = y0; y <= y1; y++)
+        for (let k = y * cells + x0; k <= y * cells + x1; k++) offsets[k + 1]!++
+    }
     for (let k = 0; k < cells * cells; k++) offsets[k + 1]! += offsets[k]!
-    grid = new Int32Array(offsets[cells * cells]!)
+    const grid = new Int32Array(offsets[cells * cells]!),
+      fill = offsets.slice(0, -1)
+    for (let n = 0; n < count; n++) {
+      const f = order[n]!
+      const x0 = reach[f * 4]!,
+        x1 = reach[f * 4 + 2]!,
+        y1 = reach[f * 4 + 3]!
+      for (let y = reach[f * 4 + 1]!; y <= y1; y++)
+        for (let k = y * cells + x0; k <= y * cells + x1; k++) grid[fill[k]!++] = f
+    }
+    this.#tolerance = tolerance
+    this.#distance = lens.distance
+    this.#count = count
+    this.#corners = corners
+    this.#ends = ends
+    this.#loops = loops
+    this.#planes = planes
+    this.#offsets = offsets
+    this.#grid = grid
+    this.#cells = cells
+    this.#box = [left, top, right, bottom]
+    this.#across = across
+    this.#down = down
+    this.#stamps = new Uint32Array(count)
+    // A line crosses a face at most once per corner.
+    this.#crossings = new Float64Array(longest)
   }
 
-  const stamps = new Uint32Array(count)
-  let stamp = 0
-  // A line crosses a face at most once per corner.
-  let corners = 0
-  for (let f = 0; f < count; f++)
-    corners = Math.max(corners, ends[stops[f]! - 1]! - (starts[f] ? ends[starts[f]! - 1]! : 0))
-  const crossings = new Float64Array(corners)
-  // Hidden spans of the current line as from, to pairs.
-  let spans = new Float64Array(64),
-    found = 0
-  /** Add what face f hides of the line from a to b. True once nothing is left to hide. */
-  // oxlint-disable-next-line max-params -- Scalars keep the hottest call free of allocation.
-  function hide(f: number, ax: number, ay: number, aw: number, bx: number, by: number, bw: number) {
+  /** Nearness that still counts as touching, for a line between two points this near. */
+  #slack(aw: number, bw: number): number {
     // Nearness is a ratio under perspective, so a fixed depth shrinks with its square.
-    const slack = camera.distance < Infinity ? (tolerance * aw * bw) / camera.distance : tolerance
-    const a = faces[f * 8]!,
-      b = faces[f * 8 + 1]!,
-      c = faces[f * 8 + 2]!
-    const da = a * ax + b * ay + c - aw - slack
-    const db = a * bx + b * by + c - bw - slack
-    if (da <= 0 && db <= 0) return false
-    const near = da <= 0 ? da / (da - db) : 0,
-      far = db <= 0 ? da / (da - db) : 1
+    return this.#distance < Infinity
+      ? (this.#tolerance * aw * bw) / this.#distance
+      : this.#tolerance
+  }
+
+  /** Find the parts of line that some face hides. Returns how many it left in spans. */
+  search(): number {
+    const { line } = this
+    const ax = line[0]!,
+      ay = line[1]!,
+      aw = line[2]!,
+      bx = line[3]!,
+      by = line[4]!,
+      bw = line[5]!
     const dx = bx - ax,
       dy = by - ay
     const squared = dx * dx + dy * dy
-    let n = 0
-    const first = starts[f]!
-    let start = first ? ends[first - 1]! : 0
-    for (let l = first; l < stops[f]!; l++) {
-      const end = ends[l]!
-      let px = xs[end - 1]! - ax,
-        py = ys[end - 1]! - ay
-      let before = px * dy - py * dx
-      for (let i = start; i < end; i++) {
-        const x = xs[i]! - ax,
-          y = ys[i]! - ay
-        const side = x * dy - y * dx
-        if (side > 0 !== before > 0) {
-          const t = before / (before - side)
-          crossings[n++] = ((px + (x - px) * t) * dx + (py + (y - py) * t) * dy) / squared
-        }
-        px = x
-        py = y
-        before = side
+    if (!this.#count || squared < 1e-18) return 0
+    const x0 = ax < bx ? ax : bx,
+      y0 = ay < by ? ay : by,
+      x1 = ax < bx ? bx : ax,
+      y1 = ay < by ? by : ay
+    const box = this.#box
+    const left = box[0],
+      top = box[1],
+      right = box[2],
+      bottom = box[3]
+    if (x0 > right || x1 < left || y0 > bottom || y1 < top) return 0
+    const farthest = aw < bw ? aw : bw
+    const slack = this.#slack(aw, bw)
+    const cells = this.#cells,
+      across = this.#across,
+      down = this.#down
+    const xFirst = cell((x0 - left) * across, cells),
+      xLast = cell((x1 - left) * across, cells),
+      yFirst = cell((y0 - top) * down, cells),
+      yLast = cell((y1 - top) * down, cells)
+    const corners = this.#corners,
+      ends = this.#ends,
+      loops = this.#loops,
+      planes = this.#planes,
+      offsets = this.#offsets,
+      grid = this.#grid,
+      stamps = this.#stamps,
+      crossings = this.#crossings
+    const stamp = ++this.#stamp
+    let spans = this.spans
+    // Hidden spans found so far. Those that join up from the start of the line reach this far, and
+    // those that join up to its end come back this far.
+    let found = 0,
+      reach = 0,
+      back = 1
+    for (let y = yFirst; y <= yLast; y++) {
+      // Visit only the cells the line passes through in this row, padded against rounding.
+      let first = xFirst,
+        final = xLast
+      if (yFirst !== yLast && xFirst !== xLast) {
+        const t0 = (top + (y - 1e-6) / down - ay) / dy,
+          t1 = (top + (y + 1 + 1e-6) / down - ay) / dy
+        const u = ax + dx * Math.max(0, Math.min(t0, t1)),
+          v = ax + dx * Math.min(1, Math.max(t0, t1))
+        first = Math.max(first, cell((Math.min(u, v) - left) * across - 1e-6, cells))
+        final = Math.min(final, cell((Math.max(u, v) - left) * across + 1e-6, cells))
       }
-      start = end
-    }
-    // Nearly every face is convex and crossed twice, which insertion sort handles at once.
-    for (let i = 1; i < n; i++) {
-      const value = crossings[i]!
-      let k = i - 1
-      for (; k >= 0 && crossings[k]! > value; k--) crossings[k + 1] = crossings[k]!
-      crossings[k + 1] = value
-    }
-    for (let i = 0; i + 1 < n; i += 2) {
-      const lo = Math.max(near, crossings[i]!),
-        hi = Math.min(far, crossings[i + 1]!)
-      if (hi > lo) {
-        if (found * 2 === spans.length) {
-          const more = new Float64Array(spans.length * 2)
-          more.set(spans)
-          spans = more
+      for (let k = y * cells + first; k <= y * cells + final; k++) {
+        const stop = offsets[k + 1]!
+        for (let s = offsets[k]!; s < stop; s++) {
+          const f = grid[s]!,
+            at = f * stride
+          if (planes[at + 3]! <= farthest) break
+          if (
+            planes[at + 4]! > x1 ||
+            planes[at + 6]! < x0 ||
+            planes[at + 5]! > y1 ||
+            planes[at + 7]! < y0 ||
+            stamps[f] === stamp
+          )
+            continue
+          stamps[f] = stamp
+          const a = planes[at]!,
+            b = planes[at + 1]!,
+            c = planes[at + 2]!
+          const da = a * ax + b * ay + c - aw - slack,
+            db = a * bx + b * by + c - bw - slack
+          if (da <= 0 && db <= 0) continue
+          let n = 0
+          for (let l = loops[f]!; l < loops[f + 1]!; l++) {
+            const end = ends[l + 1]! * 2
+            let px = corners[end - 2]! - ax,
+              py = corners[end - 1]! - ay
+            let before = px * dy - py * dx
+            for (let i = ends[l]! * 2; i < end; i += 2) {
+              const u = corners[i]! - ax,
+                v = corners[i + 1]! - ay
+              const side = u * dy - v * dx
+              if (side > 0 !== before > 0) {
+                const t = before / (before - side)
+                const value = ((px + (u - px) * t) * dx + (py + (v - py) * t) * dy) / squared
+                // Nearly every face is convex and crossed twice. Insert each crossing in order.
+                let j = n++
+                for (; j > 0 && crossings[j - 1]! > value; j--) crossings[j] = crossings[j - 1]!
+                crossings[j] = value
+              }
+              px = u
+              py = v
+              before = side
+            }
+          }
+          if (!n) continue
+          const near = da <= 0 ? da / (da - db) : 0,
+            far = db <= 0 ? da / (da - db) : 1
+          for (let j = 0; j + 1 < n; j += 2) {
+            const lo = Math.max(near, crossings[j]!),
+              hi = Math.min(far, crossings[j + 1]!)
+            if (hi <= lo) continue
+            if (lo <= reach && hi > reach) reach = hi
+            if (hi >= back && lo < back) back = lo
+            // Nothing is left to hide.
+            if (reach >= back) {
+              spans[0] = 0
+              spans[1] = 1
+              return 1
+            }
+            // Leave room for one more, which show may add.
+            if (found * 2 + 4 > spans.length) {
+              spans = copied(spans, new Float64Array(spans.length * 2))
+              this.spans = spans
+            }
+            let m = found++ * 2
+            for (; m > 0 && spans[m - 2]! > lo; m -= 2) {
+              spans[m] = spans[m - 2]!
+              spans[m + 1] = spans[m - 1]!
+            }
+            spans[m] = lo
+            spans[m + 1] = hi
+          }
         }
-        spans[found * 2] = lo
-        spans[found * 2 + 1] = hi
-        found++
       }
-      if (lo === 0 && hi === 1) return true
+    }
+    if (found < 2) return found
+    // Merge spans that touch, in place.
+    let last = 0
+    for (let i = 2; i < found * 2; i += 2) {
+      const lo = spans[i]!,
+        hi = spans[i + 1]!
+      if (lo <= spans[last + 1]! + 1e-9) spans[last + 1] = Math.max(spans[last + 1]!, hi)
+      else {
+        last += 2
+        spans[last] = lo
+        spans[last + 1] = hi
+      }
+    }
+    return last / 2 + 1
+  }
+
+  /**
+   * Find the parts of line that no face hides, and leave them in spans in place of the hidden ones.
+   * Slivers under gap, a fraction of the line's length, are too small to see. A short line that
+   * nothing hides stays, because it may join up with its neighbors.
+   */
+  show(gap: number): number {
+    const n = this.search(),
+      { spans } = this
+    if (!n) {
+      spans[0] = 0
+      spans[1] = 1
+      return 1
+    }
+    let at = 0,
+      size = 0
+    // A visible part ends where the next hidden one starts, so it never overwrites one unread.
+    for (let i = 0; i <= n * 2; i += 2) {
+      const to = i < n * 2 ? spans[i]! : 1,
+        next = i < n * 2 ? spans[i + 1]! : 1
+      // Drop short lines before closing short gaps, or a short hidden line would reappear.
+      if (to - at > gap) {
+        if (size && at - spans[size - 1]! < gap) spans[size - 1] = to
+        else {
+          spans[size] = at
+          spans[size + 1] = to
+          size += 2
+        }
+      }
+      at = next
+    }
+    return size / 2
+  }
+
+  /** Whether a face hides a single point. */
+  blocks(x: number, y: number, w: number): boolean {
+    const box = this.#box
+    const left = box[0],
+      top = box[1],
+      right = box[2],
+      bottom = box[3]
+    // Written so an empty box, whose sides are infinite, holds no point.
+    if (!(x >= left && x <= right && y >= top && y <= bottom)) return false
+    const slack = this.#slack(w, w)
+    const corners = this.#corners,
+      ends = this.#ends,
+      loops = this.#loops,
+      planes = this.#planes,
+      grid = this.#grid
+    const k =
+      cell((y - top) * this.#down, this.#cells) * this.#cells +
+      cell((x - left) * this.#across, this.#cells)
+    const stop = this.#offsets[k + 1]!
+    for (let s = this.#offsets[k]!; s < stop; s++) {
+      const f = grid[s]!,
+        at = f * stride
+      if (planes[at + 3]! <= w) return false
+      if (
+        planes[at + 4]! > x ||
+        planes[at + 6]! < x ||
+        planes[at + 5]! > y ||
+        planes[at + 7]! < y ||
+        planes[at]! * x + planes[at + 1]! * y + planes[at + 2]! - w - slack <= 0
+      )
+        continue
+      let inside = false
+      for (let l = loops[f]!; l < loops[f + 1]!; l++) {
+        const end = ends[l + 1]! * 2
+        let px = corners[end - 2]!,
+          py = corners[end - 1]!
+        for (let i = ends[l]! * 2; i < end; i += 2) {
+          const qx = corners[i]!,
+            qy = corners[i + 1]!
+          if (qy > y !== py > y && x < px + ((y - py) * (qx - px)) / (qy - py)) inside = !inside
+          px = qx
+          py = qy
+        }
+      }
+      if (inside) return true
     }
     return false
   }
-  return {
-    within(box) {
-      const near: Cover[] = []
-      if (!count) return near
-      stamp++
-      const x0 = cell(box[0] - left, width),
-        x1 = cell(box[2] - left, width),
-        y1 = cell(box[3] - top, height)
-      for (let y = cell(box[1] - top, height); y <= y1; y++)
-        for (let k = y * cells + x0; k <= y * cells + x1; k++)
-          for (let s = offsets[k]!; s < offsets[k + 1]!; s++) {
-            const f = grid[s]!
-            if (stamps[f] === stamp) continue
-            stamps[f] = stamp
-            if (
-              faces[f * 8 + 4]! > box[2] ||
-              faces[f * 8 + 6]! < box[0] ||
-              faces[f * 8 + 5]! > box[3] ||
-              faces[f * 8 + 7]! < box[1]
-            )
-              continue
-            const first = starts[f]!
-            const from = first ? ends[first - 1]! : 0
-            near.push({
-              xs: xs.subarray(from, ends[stops[f]! - 1]),
-              ys: ys.subarray(from, ends[stops[f]! - 1]),
-              ends: ends.slice(first, stops[f]).map((end) => end - from),
-              a: faces[f * 8]!,
-              b: faces[f * 8 + 1]!,
-              c: faces[f * 8 + 2]!,
-            })
+
+  /**
+   * Every face that rises in front of a plane somewhere in a box on the page. The plane is nowhere
+   * in the box farther than farthest.
+   */
+  ahead(box: Box, { plane, farthest }: { plane: Plane; farthest: number }): Cover[] {
+    const near: Cover[] = []
+    const [x0, y0, x1, y1] = box
+    const [left, top, right, bottom] = this.#box
+    if (!(x0 <= right && x1 >= left && y0 <= bottom && y1 >= top)) return near
+    const cells = this.#cells,
+      planes = this.#planes,
+      grid = this.#grid,
+      stamps = this.#stamps
+    const stamp = ++this.#stamp
+    const first = cell((x0 - left) * this.#across, cells),
+      last = cell((x1 - left) * this.#across, cells),
+      final = cell((y1 - top) * this.#down, cells)
+    for (let y = cell((y0 - top) * this.#down, cells); y <= final; y++)
+      for (let k = y * cells + first; k <= y * cells + last; k++) {
+        const stop = this.#offsets[k + 1]!
+        for (let s = this.#offsets[k]!; s < stop; s++) {
+          const f = grid[s]!,
+            at = f * stride
+          if (planes[at + 3]! <= farthest) break
+          if (stamps[f] === stamp) continue
+          stamps[f] = stamp
+          if (
+            planes[at + 4]! > x1 ||
+            planes[at + 6]! < x0 ||
+            planes[at + 5]! > y1 ||
+            planes[at + 7]! < y0
+          )
+            continue
+          const a = planes[at]!,
+            b = planes[at + 1]!,
+            c = planes[at + 2]!
+          // The gap between two planes is greatest at a corner of the box.
+          const da = a - plane.a,
+            db = b - plane.b
+          if ((da > 0 ? x1 : x0) * da + (db > 0 ? y1 : y0) * db + c - plane.c <= 0) continue
+          const loops: Point[][] = []
+          for (let l = this.#loops[f]!; l < this.#loops[f + 1]!; l++) {
+            const loop: Point[] = []
+            for (let i = this.#ends[l]!; i < this.#ends[l + 1]!; i++)
+              loop.push([this.#corners[i * 2]!, this.#corners[i * 2 + 1]!])
+            loops.push(loop)
           }
-      return near
-    },
-    hidden(a, b) {
-      const merged: Interval[] = []
-      if (!count || Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9) return merged
-      const x0 = Math.min(a[0], b[0]),
-        y0 = Math.min(a[1], b[1]),
-        x1 = Math.max(a[0], b[0]),
-        y1 = Math.max(a[1], b[1])
-      const farthest = Math.min(a[2], b[2])
-      const dx = b[0] - a[0],
-        dy = b[1] - a[1]
-      const row = height / cells
-      const xFirst = cell(x0 - left, width),
-        xLast = cell(x1 - left, width)
-      const yFirst = cell(y0 - top, height),
-        yLast = cell(y1 - top, height)
-      stamp++
-      found = 0
-      search: for (let y = yFirst; y <= yLast; y++) {
-        // Visit only the cells the line passes through in this row, padded against rounding.
-        let first = xFirst,
-          final = xLast
-        if (yFirst !== yLast) {
-          const t0 = (top + y * row - row * 1e-6 - a[1]) / dy,
-            t1 = (top + (y + 1) * row + row * 1e-6 - a[1]) / dy
-          const u = a[0] + dx * Math.max(0, Math.min(t0, t1)),
-            v = a[0] + dx * Math.min(1, Math.max(t0, t1))
-          const pad = (width / cells) * 1e-6
-          first = Math.max(first, cell(Math.min(u, v) - pad - left, width))
-          final = Math.min(final, cell(Math.max(u, v) + pad - left, width))
+          near.push({ a, b, c, loops })
         }
-        for (let k = y * cells + first; k <= y * cells + final; k++)
-          for (let s = offsets[k]!; s < offsets[k + 1]!; s++) {
-            const f = grid[s]!
-            if (faces[f * 8 + 3]! <= farthest) break
-            if (stamps[f] === stamp) continue
-            stamps[f] = stamp
-            if (
-              faces[f * 8 + 4]! <= x1 &&
-              faces[f * 8 + 6]! >= x0 &&
-              faces[f * 8 + 5]! <= y1 &&
-              faces[f * 8 + 7]! >= y0 &&
-              hide(f, a[0], a[1], a[2], b[0], b[1], b[2])
-            )
-              break search
-          }
       }
-      // Few spans: sort them by where they start, in place.
-      for (let i = 1; i < found; i++) {
-        const from = spans[i * 2]!,
-          to = spans[i * 2 + 1]!
-        let k = i - 1
-        for (; k >= 0 && spans[k * 2]! > from; k--) {
-          spans[k * 2 + 2] = spans[k * 2]!
-          spans[k * 2 + 3] = spans[k * 2 + 1]!
-        }
-        spans[k * 2 + 2] = from
-        spans[k * 2 + 3] = to
-      }
-      let last: Interval | undefined
-      for (let i = 0; i < found; i++) {
-        const from = spans[i * 2]!,
-          to = spans[i * 2 + 1]!
-        if (last && from <= last[1] + 1e-9) last[1] = Math.max(last[1], to)
-        else merged.push((last = [from, to]))
-      }
-      return merged
-    },
+    return near
   }
 }

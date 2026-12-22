@@ -17,7 +17,16 @@ export type { Attributes, ViewBox } from "../svg.ts"
 export type Mark = import("../svg.ts").Mark
 export type Point = import("../geometry.ts").Point
 
+const names = new Map<string, string>()
+
+/** The React name of an SVG attribute. A drawing repeats a few names thousands of times. */
 function prop(name: string): string {
+  let known = names.get(name)
+  if (known === undefined) names.set(name, (known = renamed(name)))
+  return known
+}
+
+function renamed(name: string): string {
   if (name === "class") return "className"
   if (name === "tabindex") return "tabIndex"
   if (name.startsWith("aria-") || name.startsWith("data-")) return name
@@ -38,12 +47,11 @@ function style(css: string) {
 }
 
 function properties(attrs: Attributes) {
-  return Object.fromEntries(
-    Object.entries(attrs).map(([name, value]) => [
-      prop(name),
-      name === "style" ? style(String(value)) : value,
-    ]),
-  )
+  const out: Record<string, unknown> = {}
+  for (const name in attrs)
+    if (Object.hasOwn(attrs, name))
+      out[prop(name)] = name === "style" ? style(String(attrs[name])) : attrs[name]
+  return out
 }
 const render: Renderer<ReactElement> = (tag, { attrs, children }) => {
   const props = properties(attrs)

@@ -15,6 +15,10 @@ export type Camera = {
   readonly clearance: (point: Point3) => number
   /** Infinite without perspective. */
   readonly distance: number
+  /** Where the target lands on the drawing. */
+  readonly origin: Point
+  readonly target: Point3
+  readonly zoom: number
   readonly right: Point3
   readonly up: Point3
   readonly out: Point3
@@ -76,6 +80,9 @@ export function camera({
     toEye: (point) => (lens ? minus(eye, point) : out),
     clearance: (point) => (lens ? distance * 0.98 - dot(minus(point, target), out) : 1),
     distance,
+    origin,
+    target,
+    zoom,
     right,
     up,
     out,
@@ -86,4 +93,81 @@ export function camera({
 export function sun(light: Point3): Camera {
   const [x, y, z] = unit(light)
   return camera({ azimuth: Math.atan2(y, x), elevation: Math.asin(Math.max(-1, Math.min(1, z))) })
+}
+
+/**
+ * A camera as plain numbers. It moves points between flat arrays, so the thousands in a frame are
+ * neither allocated nor passed one by one.
+ */
+export class Lens {
+  /** Without perspective every point is in front. */
+  readonly deep: boolean
+  readonly distance: number
+  readonly #x: number
+  readonly #y: number
+  readonly #zoom: number
+  readonly #target: Point3
+  readonly #right: Point3
+  readonly #up: Point3
+  readonly #out: Point3
+  readonly #eye: Point3
+
+  constructor({ distance, origin, target, zoom, right, up, out }: Camera) {
+    this.distance = distance
+    this.deep = distance < Infinity
+    this.#x = origin[0]
+    this.#y = origin[1]
+    this.#zoom = zoom
+    this.#target = target
+    this.#right = right
+    this.#up = up
+    this.#out = out
+    this.#eye = this.deep ? add(target, times(out, distance)) : target
+  }
+
+  /** Read count points from one array and write their screen positions and nearness to another. */
+  see(
+    from: Float64Array,
+    { at = 0, to, count = 1 }: { at?: number; to: Float64Array; count?: number },
+  ): void {
+    const { distance, deep } = this
+    const ox = this.#x,
+      oy = this.#y,
+      zoom = this.#zoom
+    const [tx, ty, tz] = this.#target,
+      [rx, ry, rz] = this.#right,
+      [ux, uy, uz] = this.#up,
+      [wx, wy, wz] = this.#out
+    for (let i = 0; i < count * 3; i += 3) {
+      const x = from[at + i]! - tx,
+        y = from[at + i + 1]! - ty,
+        z = from[at + i + 2]! - tz
+      const depth = x * wx + y * wy + z * wz
+      const near = deep ? distance / (distance - depth) : 1
+      to[i] = ox + (x * rx + y * ry + z * rz) * zoom * near
+      to[i + 1] = oy - (x * ux + y * uy + z * uz) * zoom * near
+      to[i + 2] = deep ? near : depth
+    }
+  }
+
+  /** How far the point at an index is in front of the closest plane that can be drawn. */
+  clearance(from: Float64Array, at: number): number {
+    if (!this.deep) return 1
+    const t = this.#target,
+      w = this.#out
+    return (
+      this.distance * 0.98 -
+      ((from[at]! - t[0]) * w[0] + (from[at + 1]! - t[1]) * w[1] + (from[at + 2]! - t[2]) * w[2])
+    )
+  }
+
+  /** Whether a normal at one index faces the eye from a point at another. Positive when it does. */
+  facing(normals: Float64Array, n: number, points: Float64Array, p: number): number {
+    const x = normals[n]!,
+      y = normals[n + 1]!,
+      z = normals[n + 2]!
+    if (!this.deep) return x * this.#out[0] + y * this.#out[1] + z * this.#out[2]
+    const e = this.#eye
+    return x * (e[0] - points[p]!) + y * (e[1] - points[p + 1]!) + z * (e[2] - points[p + 2]!)
+  }
 }

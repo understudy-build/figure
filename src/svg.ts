@@ -120,7 +120,11 @@ export function drawing(
   )
 }
 
+const special = /[&<>"]/
+
 function escape(value: string): string {
+  // Path data has nothing to escape, and one look is cheaper than four copies.
+  if (!special.test(value)) return value
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

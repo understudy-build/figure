@@ -1,6 +1,7 @@
 import type { Point, Point3 } from "../geometry.ts"
 import type { Camera } from "./camera.ts"
 import { fit, type Box, type Covers } from "./cover.ts"
+import { short } from "./trace.ts"
 import { mix } from "./vector.ts"
 
 /** What a view knows while it draws its parts. */
@@ -8,7 +9,6 @@ export type Scene = { camera: Camera; eye: Covers; tolerance: number }
 /** A page position, perhaps with its nearness after it. */
 type Flat = readonly [x: number, y: number, ...rest: number[]]
 
-const short = (value: number) => Math.round(value * 100) / 100
 const at = (x: number, y: number) => short(x) + " " + short(y)
 
 /** Cut a closed loop down to where height is positive. */
@@ -118,16 +118,13 @@ export function expose(
   /** A span in view since `from`, between the same two edges all the way. */
   type Run = { above: Edge; below: Edge; from: number }
   const close = ({ above, below, from }: Run, to: number) => {
-    d +=
-      "M" +
-      at(from, level(above, from)) +
-      "L" +
-      at(to, level(above, to)) +
-      "L" +
-      at(to, level(below, to)) +
-      "L" +
-      at(from, level(below, from)) +
-      "Z"
+    const a = at(from, level(above, from)),
+      b = at(to, level(above, to)),
+      c = at(to, level(below, to)),
+      e = at(from, level(below, from))
+    // Too thin to fill anything once rounded.
+    if (a === e && b === c) return
+    d += "M" + a + "L" + b + "L" + c + "L" + e + "Z"
   }
   let runs = new Map<Edge, Run>()
   let crossing: Edge[] = []
@@ -185,6 +182,42 @@ export function expose(
   return { area, seen, d }
 }
 
+// Pixels two outlines may overlap and still only touch.
+const touch = 1e-7
+
+/** Whether a side of one outline has every corner of the other beyond it, so they cannot overlap. */
+function parted(one: readonly Flat[], other: readonly Flat[]): boolean {
+  let a = one.at(-1)!
+  for (const b of one) {
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1]
+    const reach = touch * Math.sqrt(dx * dx + dy * dy)
+    // Which side the outline itself lies on, if it lies on one.
+    let low = 0,
+      high = 0
+    for (const p of one) {
+      const side = (p[0] - a[0]) * dy - (p[1] - a[1]) * dx
+      low = Math.min(low, side)
+      high = Math.max(high, side)
+    }
+    const above = low >= -reach,
+      below = high <= reach
+    if (above !== below) {
+      let clear = true
+      for (const p of other) {
+        const side = (p[0] - a[0]) * dy - (p[1] - a[1]) * dx
+        if (above ? side > reach : side < -reach) {
+          clear = false
+          break
+        }
+      }
+      if (clear) return true
+    }
+    a = b
+  }
+  return false
+}
+
 /** The covers in front of a flat region on the page, each cut to where it is in front. */
 export function over(
   loops: readonly (readonly Point3[])[],
@@ -193,7 +226,8 @@ export function over(
   const plane = fit(loops)
   if (!plane) return undefined
   const box: Box = [Infinity, Infinity, -Infinity, -Infinity]
-  let nearest = 0
+  let nearest = 0,
+    farthest = Infinity
   for (const loop of loops)
     for (const [x, y, w] of loop) {
       box[0] = Math.min(box[0], x)
@@ -201,32 +235,21 @@ export function over(
       box[2] = Math.max(box[2], x)
       box[3] = Math.max(box[3], y)
       nearest = Math.max(nearest, w)
+      farthest = Math.min(farthest, w)
     }
   // Nearness is a ratio under perspective, so a fixed depth shrinks with its square.
   const slack =
     camera.distance < Infinity ? (tolerance * nearest * nearest) / camera.distance : tolerance
+  const raised = { a: plane.a, b: plane.b, c: plane.c + slack }
   const covers: Point[][][] = []
-  for (const face of eye.within(box)) {
+  for (const face of eye.ahead(box, { plane: raised, farthest })) {
+    // A fill can have several outlines, so each has to be clear of every loop.
+    if (loops.every((loop) => face.loops.every((l) => parted(loop, l) || parted(l, loop)))) continue
     const ahead = ([x, y]: readonly number[]) =>
-      (face.a - plane.a) * x! + (face.b - plane.b) * y! + face.c - plane.c - slack
-    if (
-      Math.max(
-        ahead([box[0], box[1]]),
-        ahead([box[2], box[1]]),
-        ahead([box[0], box[3]]),
-        ahead([box[2], box[3]]),
-      ) <= 0
-    )
-      continue
-    const parts: Point[][] = []
-    let start = 0
-    for (const end of face.ends) {
-      const loop: Point[] = []
-      for (let i = start; i < end; i++) loop.push([face.xs[i]!, face.ys[i]!])
-      const cut = clip(loop, { height: ahead, mix: lerp })
-      if (cut.length > 2) parts.push(cut)
-      start = end
-    }
+      (face.a - raised.a) * x! + (face.b - raised.b) * y! + face.c - raised.c
+    const parts = face.loops
+      .map((loop) => clip(loop, { height: ahead, mix: lerp }))
+      .filter((loop) => loop.length > 2)
     if (parts.length) covers.push(parts)
   }
   return covers
