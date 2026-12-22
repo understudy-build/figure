@@ -1,42 +1,40 @@
 import { polygon, type Curve } from "../curve.ts"
 import { positive, turn, type Point, type Point3 } from "../geometry.ts"
 import { mesh, wind, type Polygon, type Solid } from "./solid.ts"
-import { add, cross, dot, minus, times, unit } from "./vector.ts"
+import { add, cross, dot, minus, norm, times, unit } from "./vector.ts"
 
 /** Turn a direction the way that takes a to b by the shortest route. */
-function carry(v: Point3, { a, b }: { a: Point3; b: Point3 }): Point3 {
+function carry(v: Point3, [a, b]: readonly [Point3, Point3]): Point3 {
   const both = add(a, b)
   return add(minus(v, times(both, dot(v, both) / (1 + dot(a, b)))), times(b, 2 * dot(v, a)))
 }
 
-/** The profile placed at every point of the path, carried forward so it never twists. */
-function rings(
+/** The profile swept along a path, carried forward without twist and capped when open. */
+function skin(
   profile: readonly Point[],
   { path, closed }: { path: readonly Point3[]; closed: boolean },
-): Point3[][] {
+): Polygon[] {
   if (path.length < 2) throw new RangeError("A path needs at least two points")
   const last = path.length - 1
-  const legs = path
-    .slice(closed ? 0 : 1)
-    .map((to, i) => unit(minus(to, closed ? path.at(i - 1)! : path[i]!)))
+  const legs = path.flatMap((to, i) => (i || closed ? [unit(minus(to, path.at(i - 1)!))] : []))
   const corners = path.map((_, i) => {
     // A path that ends has one leg at each end, and its profile stands square to it.
     const into = legs[closed ? i : Math.max(i - 1, 0)]!,
       out = legs[closed ? (i + 1) % path.length : Math.min(i, last - 1)]!
     const both = add(into, out)
-    if (Math.hypot(...both) < 1e-6) throw new RangeError("A path cannot double back on itself")
+    if (norm(both) < 1e-6) throw new RangeError("A path cannot double back on itself")
     const tangent = unit(both)
     const bend = minus(out, into)
-    const across = Math.hypot(...bend) < 1e-9 ? undefined : unit(bend)
+    const across = norm(bend) < 1e-9 ? undefined : unit(bend)
     // The slanted cut across a corner is longer than the profile, as in a picture frame.
-    return { out, tangent, across, stretch: 1 / dot(into, tangent) - 1 }
+    return [out, tangent, across, 1 / dot(into, tangent) - 1] as const
   })
   const next = (normal: Point3, i: number) => {
-    const { tangent, out } = corners[i]!
-    const to = corners[(i + 1) % path.length]!.tangent
-    return carry(carry(normal, { a: tangent, b: out }), { a: out, b: to })
+    const [out, tangent] = corners[i]!
+    const to = corners[(i + 1) % path.length]![1]
+    return carry(carry(normal, [tangent, out]), [out, to])
   }
-  const first = corners[0]!.tangent
+  const first = corners[0]![1]
   const side: Point3 = Math.abs(first[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]
   const start = unit(minus(side, times(first, dot(side, first))))
   const normals = [start]
@@ -44,27 +42,22 @@ function rings(
   // A path that leaves its plane comes back turned. Spread the difference over the closed loop.
   const back = closed ? next(normals[last]!, last) : start
   const slip = Math.atan2(dot(cross(back, start), first), dot(back, start))
-  return path.map((center, i) => {
-    const { tangent, across, stretch } = corners[i]!
+  const all = path.map((center, i) => {
+    const [, tangent, across, stretch] = corners[i]!
     const angle = (slip * i) / path.length
+    const c = Math.cos(angle),
+      s = Math.sin(angle)
     const n = normals[i]!,
       b = cross(tangent, n)
-    const u = add(times(n, Math.cos(angle)), times(b, Math.sin(angle))),
-      v = add(times(n, -Math.sin(angle)), times(b, Math.cos(angle)))
+    const u = add(times(n, c), times(b, s)),
+      v = add(times(n, -s), times(b, c))
     return profile.map(([x, y]) => {
       const off = add(times(u, x), times(v, y))
       return add(center, across ? add(off, times(across, dot(off, across) * stretch)) : off)
     })
   })
-}
-
-function skin(
-  profile: readonly Point[],
-  { path, closed }: { path: readonly Point3[]; closed: boolean },
-): Polygon[] {
-  const all = rings(profile, { path, closed })
   const polygons: Polygon[] = []
-  for (let i = 0; i < (closed ? all.length : all.length - 1); i++) {
+  for (let i = 0; i < (closed ? all.length : last); i++) {
     const a = all[i]!,
       b = all[(i + 1) % all.length]!
     a.forEach((_, k) => {

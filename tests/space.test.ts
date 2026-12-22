@@ -10,9 +10,7 @@ import {
   type Point3,
 } from "../src/index.ts"
 import * as space from "../src/space.ts"
-import { Lens } from "../src/space/camera.ts"
-import { Covers } from "../src/space/cover.ts"
-import { look, pack } from "../src/space/shape.ts"
+import { covers, look } from "../src/space/cover.ts"
 import { cross, dot, minus, mix, times, add, unit } from "../src/space/vector.ts"
 
 function strokes(svg: string, weight: number): number {
@@ -155,10 +153,9 @@ describe("hidden lines", () => {
           elevation: next() * 2 - 1,
           distance,
         })
-        const lens = new Lens(camera)
-        const test = new Covers(
-          solids.map((solid) => look(solid, { lens, points: pack(solid) })),
-          { camera, lens, tolerance: 0.01 },
+        const test = covers(
+          solids.map((solid) => look(solid, camera)),
+          { camera, tolerance: 0.01 },
         )
         for (let k = 0; k < 60; k++) {
           const anywhere = (): Point3 => [

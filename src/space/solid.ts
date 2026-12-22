@@ -2,7 +2,7 @@ import * as curves from "../curve.ts"
 import { positive, turn, type Point, type Point3 } from "../geometry.ts"
 import { stack, type Rim } from "./rim.ts"
 import { split, type Loop } from "./split.ts"
-import { add, cross, dot, minus, times, unit } from "./vector.ts"
+import { add, cross, dot, minus, norm, times, unit } from "./vector.ts"
 
 export type Face = {
   readonly loops: readonly (readonly number[])[]
@@ -33,61 +33,51 @@ export type Polygon = { readonly loops: readonly Loop[]; readonly section?: bool
 /** Points in one cell of this many to a unit are one point. */
 const grid = 1e5
 
-/** Points without repeats, found by open addressing. */
-class Weld {
-  readonly points: Point3[] = []
-  readonly #slots: Int32Array
-  readonly #cells: Float64Array
-
-  /** Room for count points at most. */
-  constructor(count: number) {
-    this.#slots = new Int32Array(2 << (32 - Math.clz32(count)))
-    this.#cells = new Float64Array(count * 3)
-  }
-
-  /** The index of a point, which is new unless one is known in its cell. */
-  add(point: Point3): number {
-    const x = Math.round(point[0] * grid),
-      y = Math.round(point[1] * grid),
-      z = Math.round(point[2] * grid)
-    if (!Number.isFinite(x + y + z)) throw new RangeError("Expected finite coordinates")
-    const slots = this.#slots,
-      cells = this.#cells,
-      mask = slots.length - 1
-    let hash = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)
-    hash = Math.imul(hash ^ (hash >>> 15), 0x85ebca6b)
-    for (let slot = (hash ^ (hash >>> 13)) & mask; ; slot = (slot + 1) & mask) {
-      const known = slots[slot]! - 1,
-        at = known * 3
-      if (known < 0) {
-        const index = this.points.length
-        cells[index * 3] = x
-        cells[index * 3 + 1] = y
-        cells[index * 3 + 2] = z
-        slots[slot] = index + 1
-        this.points.push(point)
-        return index
+/** Points without repeats, and how to add one of count at most, which gives its index. */
+function weld(count: number): readonly [points: Point3[], add: (point: Point3) => number] {
+  const points: Point3[] = []
+  // Found by open addressing. A slot holds one more than an index, so zero is free.
+  const slots = new Int32Array(2 << (32 - Math.clz32(count))),
+    mask = slots.length - 1
+  return [
+    points,
+    (point) => {
+      const x = Math.round(point[0] * grid),
+        y = Math.round(point[1] * grid),
+        z = Math.round(point[2] * grid)
+      if (!Number.isFinite(x + y + z)) throw new RangeError("Expected finite coordinates")
+      let hash = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)
+      hash = Math.imul(hash ^ (hash >>> 15), 0x85ebca6b)
+      for (let slot = (hash ^ (hash >>> 13)) & mask; ; slot = (slot + 1) & mask) {
+        const known = slots[slot]! - 1
+        if (known < 0) return (slots[slot] = points.push(point)) - 1
+        const other = points[known]!
+        if (
+          Math.round(other[0] * grid) === x &&
+          Math.round(other[1] * grid) === y &&
+          Math.round(other[2] * grid) === z
+        )
+          return known
       }
-      if (cells[at] === x && cells[at + 1] === y && cells[at + 2] === z) return known
-    }
-  }
+    },
+  ]
 }
 
 /** Twice the area of a loop, as a vector along its normal. */
-function area(loop: readonly number[], points: readonly Point3[]): Point3 {
-  const [ox, oy, oz] = points[loop[0]!]!
-  let [bx, by, bz] = points[loop[1]!]!
-  let x = 0,
-    y = 0,
-    z = 0
+export function area(
+  loop: readonly number[],
+  { points, sum = [0, 0, 0] }: { points: readonly Point3[]; sum?: Point3 },
+): Point3 {
+  const origin = points[loop[0]!]!
+  let prev = minus(points[loop[1]!]!, origin),
+    [x, y, z] = sum
   for (let i = 2; i < loop.length; i++) {
-    const [cx, cy, cz] = points[loop[i]!]!
-    x += (by - oy) * (cz - oz) - (bz - oz) * (cy - oy)
-    y += (bz - oz) * (cx - ox) - (bx - ox) * (cz - oz)
-    z += (bx - ox) * (cy - oy) - (by - oy) * (cx - ox)
-    bx = cx
-    by = cy
-    bz = cz
+    const next = minus(points[loop[i]!]!, origin),
+      n = cross(prev, next)
+    x += n[0]
+    y += n[1]
+    z += n[2]
+    prev = next
   }
   return [x, y, z]
 }
@@ -110,8 +100,7 @@ export function assemble<P extends Polygon>(
 ): Solid {
   let count = 0
   for (const { loops } of polygons) for (const loop of loops) count += loop.length
-  const pool = new Weld(count)
-  const { points } = pool
+  const [points, share] = weld(count)
   const faces: { loops: number[][]; normal: Point3; size: number; section: boolean; source: P }[] =
     []
   let volume = 0
@@ -121,26 +110,18 @@ export function assemble<P extends Polygon>(
     for (const loop of given) {
       const ids: number[] = []
       for (const point of loop) {
-        const id = pool.add(point)
+        const id = share(point)
         if (id !== ids.at(-1)) ids.push(id)
       }
       while (ids.length > 1 && ids[0] === ids.at(-1)) ids.shift()
       if (ids.length > 2) loops.push(ids)
     }
-    if (!loops.length) continue
-    let x = 0,
-      y = 0,
-      z = 0
-    for (const loop of loops) {
-      const [u, v, w] = area(loop, points)
-      x += u
-      y += v
-      z += w
-    }
-    const size = Math.hypot(x, y, z)
+    let normal: Point3 = [0, 0, 0]
+    for (const loop of loops) normal = add(normal, area(loop, { points }))
+    const size = Math.hypot(...normal)
     if (size < 1e-9) continue
-    volume += dot([x, y, z], points[loops[0]![0]!]!)
-    faces.push({ loops, normal: unit([x, y, z]), size, section, source: polygon })
+    volume += dot(normal, points[loops[0]![0]!]!)
+    faces.push({ loops, normal: unit(normal), size, section, source: polygon })
   }
 
   // Edges that leave a point for one with a higher index, as a chain through next.
@@ -151,10 +132,9 @@ export function assemble<P extends Polygon>(
     for (const loop of loops) {
       let a = loop.at(-1)!
       for (const b of loop) {
-        const low = Math.min(a, b),
-          high = a + b - low
+        const low = Math.min(a, b)
         let e = heads[low]!
-        while (e >= 0 && shared[e]!.ends[0] + shared[e]!.ends[1] !== low + high) e = next[e]!
+        while (e >= 0 && shared[e]!.ends[0] + shared[e]!.ends[1] !== a + b) e = next[e]!
         if (e >= 0) shared[e]!.faces.push(f)
         else {
           next.push(heads[low]!)
@@ -219,20 +199,16 @@ export function assemble<P extends Polygon>(
   function blend(near: readonly { face: number; angle: number }[]): Point3 {
     let least = Infinity
     for (const { face } of near) least = Math.min(least, faces[face]!.size)
-    let x = 0,
-      y = 0,
-      z = 0
+    let sum: Point3 = [0, 0, 0]
     for (const { face, angle } of near) {
       const { normal, size } = faces[face]!
       // A face many times larger than its neighbor is a flat side next to a fillet and stays flat.
       // Faces of similar size sample one round surface, where angles alone give the truest outline.
       // The limit leaves a flat side just enough lean to find its outline when seen edge on.
       const weight = angle * (1 + Math.min(size / least / 8, 20) ** 3)
-      x += normal[0] * weight
-      y += normal[1] * weight
-      z += normal[2] * weight
+      sum = add(sum, times(normal, weight))
     }
-    return Math.hypot(x, y, z) > 1e-9 ? unit([x, y, z]) : faces[near[0]!.face]!.normal
+    return norm(sum) > 1e-9 ? unit(sum) : faces[near[0]!.face]!.normal
   }
   const corner = (f: number, index: number): Point3 => {
     const same = agreed[index]
@@ -251,9 +227,8 @@ export function assemble<P extends Polygon>(
     }
     const joined = near.filter(({ face }) => !sharp(f, face))
     // Smooth steps that add up to a sharp turn mean the surface comes to a point here.
-    const tip = joined.some(({ face }) =>
-      near.some(({ face: third }) => !sharp(face, third) && sharp(f, third)),
-    )
+    const apart = near.filter((third) => !joined.includes(third))
+    const tip = joined.some(({ face }) => apart.some((third) => !sharp(face, third.face)))
     return tip ? [0, 0, 0] : blend(joined)
   }
   return {
@@ -268,12 +243,16 @@ export function assemble<P extends Polygon>(
   }
 }
 
-export function wind(loop: readonly Point[], direction: 1 | -1): readonly Point[] {
-  let sum = 0
-  loop.forEach(([x, y], i) => {
+/** Twice the signed area of a flat loop. */
+export function enclosed(loop: readonly Point[]): number {
+  return loop.reduce((sum, [x, y], i) => {
     const [u, v] = loop.at(i - 1)!
-    sum += u * y - x * v
-  })
+    return sum + (u * y - x * v)
+  }, 0)
+}
+
+export function wind(loop: readonly Point[], direction: 1 | -1): readonly Point[] {
+  const sum = enclosed(loop)
   if (sum === 0) throw new RangeError("An outline must enclose an area")
   return Math.sign(sum) === direction ? loop : loop.toReversed()
 }
@@ -349,9 +328,9 @@ export function lathe(
     const angle = ((i % steps) / steps) * turn
     return [radius * Math.cos(angle), radius * Math.sin(angle), z]
   }
-  const bands = profile
-    .slice(joined ? 0 : 1)
-    .map((b, i): [Point, Point] => [joined ? profile.at(i - 1)! : profile[i]!, b])
+  const bands = profile.flatMap((b, i): [Point, Point][] =>
+    i || joined ? [[profile.at(i - 1)!, b]] : [],
+  )
   return mesh(
     bands.flatMap(([a, b]) =>
       Array.from({ length: steps }, (_, i) => ({
@@ -396,18 +375,21 @@ export function sheet(
   return mesh([{ loops: [outline, ...holes] }])
 }
 
+/** One number for two indices under count, whichever comes first. */
+export const pair = ([a, b]: readonly [number, number], count: number): number =>
+  a < b ? a * count + b : b * count + a
+
 /** Whether two faces of a solid meet at a crease, or nothing when they share no edge. */
 export function creases({ faces, edges }: Solid): (f: number, g: number) => boolean | undefined {
-  const pair = (f: number, g: number) => Math.min(f, g) * faces.length + Math.max(f, g)
   const known = new Map<number, boolean>()
   for (const { faces: near, crease } of edges)
-    if (near.length === 2) known.set(pair(near[0]!, near[1]!), crease)
-  return (f, g) => known.get(pair(f, g))
+    if (near.length === 2) known.set(pair([near[0]!, near[1]!], faces.length), crease)
+  return (f, g) => known.get(pair([f, g], faces.length))
 }
 
 // A corner that lies on a cutting plane leaves an empty sliver on one side of it.
 const filled = (loops: readonly Loop[]) =>
-  loops.filter((loop) => Math.hypot(...area([...loop.keys()], loop)) > 1e-9)
+  loops.filter((loop) => norm(area([...loop.keys()], { points: loop })) > 1e-9)
 
 export type Plane = { readonly normal: Point3; readonly offset?: number }
 
@@ -420,13 +402,13 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
     normal: unit(normal),
     offset,
   }))
-  type Piece = Polygon & { normal: Point3; inFront: boolean[]; face?: number }
+  type Piece = Polygon & { normal: Point3; front: boolean[]; face?: number }
   let pieces: Piece[] = solid.faces.map(({ loops, normal, section }, face) => ({
     face,
     normal,
     section,
     loops: loops.map((loop) => loop.map((i) => solid.points[i]!)),
-    inFront: [],
+    front: [],
   }))
   const divide = (list: readonly Piece[], { normal, offset }: Required<Plane>): Piece[] => {
     const height = (p: Point3) => {
@@ -434,6 +416,11 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
       return Math.abs(h) < 1e-7 ? 0 : h
     }
     return list.flatMap((piece) => {
+      const side = (ahead: boolean, loops = piece.loops) => ({
+        ...piece,
+        loops,
+        front: [...piece.front, ahead],
+      })
       let over = false,
         under = false,
         flush = true
@@ -446,16 +433,11 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
         }
       const facing = flush && dot(piece.normal, normal) < 0
       // Most faces lie wholly on one side of the plane and stay as they are.
-      if (!over || !under) return [{ ...piece, inFront: [...piece.inFront, over || facing] }]
+      if (!over || !under) return [side(over || facing)]
       const { below, above } = split(piece.loops, { height, along: cross(piece.normal, normal) })
-      return [
-        {
-          ...piece,
-          loops: filled(below),
-          inFront: [...piece.inFront, false],
-        },
-        { ...piece, loops: filled(above), inFront: [...piece.inFront, true] },
-      ].filter(({ loops }) => loops.length)
+      return [side(false, filled(below)), side(true, filled(above))].filter(
+        ({ loops }) => loops.length,
+      )
     })
   }
   for (const each of planes) pieces = divide(pieces, each)
@@ -463,8 +445,8 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
   const caps = planes.flatMap((each, k) => {
     const level = (p: Point3) => Math.abs(dot(p, each.normal) - each.offset) < 1e-6
     const links: [Point3, Point3][] = []
-    for (const { loops, inFront } of pieces)
-      if (!inFront[k])
+    for (const { loops, front } of pieces)
+      if (!front[k])
         for (const loop of loops)
           loop.forEach((b, i) => {
             const a = loop.at(i - 1)!
@@ -472,16 +454,13 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
           })
     const loops = chain(links)
     if (!loops.length) return []
-    let cap: Piece[] = [{ loops, normal: each.normal, inFront: [], section: true }]
+    let cap: Piece[] = [{ loops, normal: each.normal, front: [], section: true }]
     planes.forEach((other, j) => {
-      cap =
-        j === k
-          ? cap.map((piece) => ({ ...piece, inFront: [...piece.inFront, true] }))
-          : divide(cap, other)
+      if (j !== k) cap = divide(cap, other)
     })
-    return cap.filter(({ inFront }) => inFront.every(Boolean))
+    return cap.filter(({ front }) => front.every(Boolean))
   })
-  const kept = pieces.filter(({ inFront }) => !inFront.every(Boolean))
+  const kept = pieces.filter(({ front }) => !front.every(Boolean))
   const crease = creases(solid)
   return assemble(kept.length ? [...kept, ...caps] : [], {
     joint: ({ face: f }, { face: g }) =>
@@ -491,19 +470,19 @@ export function cut(solid: Solid, plane: Plane | readonly Plane[]): Solid {
 
 /** Follow directed links end to end into loops. */
 function chain(links: readonly [Point3, Point3][]): Loop[] {
-  const pool = new Weld(links.length * 2)
+  const [points, share] = weld(links.length * 2)
   const directed = links
-    .map(([a, b]) => ({ from: pool.add(a), to: pool.add(b), at: b }))
+    .map(([a, b]) => ({ from: share(a), to: share(b), at: b }))
     .filter(({ from, to }) => from !== to)
-  const size = pool.points.length
+  const size = points.length
   const travelled = new Set(directed.map(({ from, to }) => from * size + to))
   const next = new Map<number, { to: number; at: Point3 }[]>()
   for (const { from, to, at } of directed) {
     // A flush face and its neighbor travel the same edge both ways. Neither opens a section.
     if (travelled.has(to * size + from)) continue
-    const ends = next.get(from)
-    if (ends) ends.push({ to, at })
-    else next.set(from, [{ to, at }])
+    const ends = next.get(from) ?? []
+    ends.push({ to, at })
+    next.set(from, ends)
   }
   const loops: Loop[] = []
   for (const [start, ends] of next)

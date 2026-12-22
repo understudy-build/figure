@@ -72,8 +72,8 @@ export function element(
   }
 }
 
-export function group(children: readonly Mark[], attrs?: Attributes): Mark {
-  return element("g", { attrs: attrs ?? {}, children })
+export function group(children: readonly Mark[], attrs: Attributes = {}): Mark {
+  return element("g", { attrs, children })
 }
 
 export type ViewBox = readonly [x: number, y: number, width: number, height: number]
@@ -120,11 +120,9 @@ export function drawing(
   )
 }
 
-const special = /[&<>"]/
-
 function escape(value: string): string {
   // Path data has nothing to escape, and one look is cheaper than four copies.
-  if (!special.test(value)) return value
+  if (!/[&<>"]/.test(value)) return value
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -151,6 +149,7 @@ const product = /calc\(([\d.]+) \* ([\d.]+)px\)/g
 
 // Only browsers read custom properties and `calc`. Other SVG readers need the value itself.
 function plain(value: string, tokens: Scope["tokens"]): string {
+  if (tokens === page.tokens || !value.includes("var(--fig-")) return value
   return value
     .replace(reference, (whole, token: string) => tokens[token] ?? whole)
     .replace(product, (_, one: string, other: string) =>
@@ -161,31 +160,27 @@ function plain(value: string, tokens: Scope["tokens"]): string {
 const serialize: Renderer<Write> =
   (tag, { attrs, children }) =>
   (scope) => {
-    const style = typeof attrs["style"] === "string" ? attrs["style"] : ""
+    const style = String(attrs["style"] ?? "")
     const tokens = style.includes("--fig-")
       ? {
           ...scope.tokens,
-          ...Object.fromEntries(
-            Array.from(style.matchAll(declaration), ([, token, value]) => [token, value]),
-          ),
+          ...Object.fromEntries(Array.from(style.matchAll(declaration), ([, ...pair]) => pair)),
         }
       : scope.tokens
     let start = ""
     for (const [key, value] of Object.entries(attrs)) {
-      const known =
-        tokens !== page.tokens && typeof value === "string" && value.includes("var(--fig-")
-      start += " " + key + '="' + escape(known ? plain(value, tokens) : String(value)) + '"'
+      start += " " + key + '="' + escape(plain(String(value), tokens)) + '"'
     }
     const follows = (key: "stroke" | "fill") =>
       attrs[key] === undefined
         ? scope[key] && !style.includes(key + ":")
         : attrs[key] === "currentColor"
-    const stroke = follows("stroke")
-    const fill = follows("fill")
+    const stroke = follows("stroke"),
+      fill = follows("fill")
     // Some readers fix `currentColor` where a paint is set, so a tone has to set the paint again.
     if (attrs["color"] !== undefined) {
-      if (stroke && attrs["stroke"] === undefined) start += ' stroke="currentColor"'
-      if (fill && attrs["fill"] === undefined) start += ' fill="currentColor"'
+      for (const [key, set] of Object.entries({ stroke, fill }))
+        if (set && attrs[key] === undefined) start += " " + key + '="currentColor"'
     }
     const root = tag === "svg" && !scope.nested
     // A background on the root is CSS, which only a browser paints.

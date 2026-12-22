@@ -4,8 +4,8 @@ import { dot, mix } from "./vector.ts"
 export type Loop = readonly Point3[]
 export type Split = { below: Loop[]; above: Loop[] }
 
-type Crossing = { at: Point3; order: number; rising: boolean }
-type Chain = { points: Point3[]; from: Crossing; to: Crossing }
+type Crossing = [at: Point3, order: number, rising: boolean, partner?: Crossing]
+type Chain = readonly [points: Point3[], from: Crossing, to: Crossing]
 
 /**
  * Divide a planar face, holes included, where height changes sign. The line of the cut enters and
@@ -17,7 +17,8 @@ export function split(
 ): Split {
   const below: Loop[] = [],
     above: Loop[] = []
-  const chains: { above: Chain[]; below: Chain[] } = { above: [], below: [] }
+  const belowChains: Chain[] = [],
+    aboveChains: Chain[] = []
   const crossings: Crossing[] = []
   for (const loop of loops) {
     const heights = loop.map(height)
@@ -37,7 +38,7 @@ export function split(
         h0 = heights[before]!
       if (h > 0 !== h0 > 0) {
         const at = mix(loop[before]!, loop[i]!, h0 / (h0 - h))
-        hits.push({ at, order: dot(at, along), rising: h > 0 })
+        hits.push([at, dot(at, along), h > 0])
         runs.push([])
       }
       runs.at(-1)!.push(loop[i]!)
@@ -45,28 +46,28 @@ export function split(
     crossings.push(...hits)
     hits.forEach((from, i) => {
       const to = hits[(i + 1) % hits.length]!
-      chains[from.rising ? "above" : "below"].push({ points: runs[i]!, from, to })
+      ;(from[2] ? aboveChains : belowChains).push([runs[i]!, from, to])
     })
   }
-  crossings.sort((a, b) => a.order - b.order)
-  const partner = new Map<Crossing, Crossing>()
+  crossings.sort((a, b) => a[1] - b[1])
   for (let i = 0; i + 1 < crossings.length; i += 2) {
     const a = crossings[i]!,
       b = crossings[i + 1]!
-    partner.set(a, b).set(b, a)
+    a[3] = b
+    b[3] = a
   }
   const close = (open: Chain[]): Loop[] => {
-    const starts = new Map(open.map((chain) => [chain.from, chain]))
+    const starts = new Map(open.map((chain) => [chain[1], chain]))
     const closed: Loop[] = []
     for (const seed of open) {
-      if (!starts.delete(seed.from)) continue
+      if (!starts.delete(seed[1])) continue
       const points: Point3[] = []
       let chain = seed
       for (;;) {
-        points.push(chain.from.at, ...chain.points, chain.to.at)
-        const next = starts.get(partner.get(chain.to)!)
+        points.push(chain[1][0], ...chain[0], chain[2][0])
+        const next = chain[2][3] && starts.get(chain[2][3])
         if (!next) break
-        starts.delete(next.from)
+        starts.delete(next[1])
         chain = next
       }
       closed.push(points)
@@ -74,7 +75,26 @@ export function split(
     return closed
   }
   return {
-    below: [...below, ...close(chains.below)],
-    above: [...above, ...close(chains.above)],
+    below: [...below, ...close(belowChains)],
+    above: [...above, ...close(aboveChains)],
   }
+}
+
+/** Cut closed loops down to where height is positive. Edges added along the cut cancel in pairs. */
+export function clip(loops: readonly Loop[], height: (point: Point3) => number): Point3[][] {
+  return loops
+    .map((loop) => {
+      const out: Point3[] = []
+      let a = loop.at(-1)!,
+        ha = height(a)
+      for (const b of loop) {
+        const hb = height(b)
+        if (ha > 0 !== hb > 0) out.push(mix(a, b, ha / (ha - hb)))
+        if (hb > 0) out.push(b)
+        a = b
+        ha = hb
+      }
+      return out
+    })
+    .filter((loop) => loop.length > 2)
 }

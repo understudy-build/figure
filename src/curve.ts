@@ -54,12 +54,13 @@ const finite = (point: Point, name: string) => {
   if (!point.every(Number.isFinite)) throw new RangeError(name + " must have finite coordinates")
 }
 
-function circleOf({ from, to, bulge }: Piece) {
-  const half: Point = [(to[0] - from[0]) / 2, (to[1] - from[1]) / 2]
+function circleOf({ from, to, bulge }: Piece): { center: Point; radius: number; sweep: number } {
+  const hx = (to[0] - from[0]) / 2,
+    hy = (to[1] - from[1]) / 2
   const k = (1 - bulge * bulge) / (2 * bulge)
   return {
-    center: [from[0] + half[0] - half[1] * k, from[1] + half[1] + half[0] * k] as Point,
-    radius: (size(half) * (1 + bulge * bulge)) / (2 * Math.abs(bulge)),
+    center: [from[0] + hx - hy * k, from[1] + hy + hx * k],
+    radius: (Math.hypot(hx, hy) * (1 + bulge * bulge)) / (2 * Math.abs(bulge)),
     sweep: 4 * Math.atan(bulge),
   }
 }
@@ -578,14 +579,14 @@ export function repeat(shape: Curve, { count, around }: { count: number; around:
  */
 export function points(shape: Curve, { tolerance = 0.1 }: { tolerance?: number } = {}): Point[] {
   positive(tolerance, "tolerance")
-  const list = pieces(shape)
   const out: Point[] = [shape.start]
-  for (const piece of list) {
+  for (const piece of pieces(shape)) {
     if (!straight(piece.bulge)) {
-      const { radius, sweep } = circleOf(piece)
+      const { center, radius, sweep } = circleOf(piece)
       const step = Math.min(turn / 24, 2 * Math.acos(Math.max(-1, 1 - tolerance / radius)))
       const count = Math.ceil(Math.abs(sweep) / step - 1e-9)
-      for (let i = 1; i < count; i++) out.push(sample(piece, i / count))
+      const from = minus(piece.from, center)
+      for (let i = 1; i < count; i++) out.push(plus(center, spin(from, (i / count) * sweep)))
     }
     out.push(piece.to)
   }
