@@ -310,6 +310,8 @@ Pass untrusted user input only as labels or text content. `toSvg` escapes text a
 
 To target another renderer, invoke any `Mark` with a [`Renderer`](src/svg.ts) function; [src/dom.ts](src/dom.ts) builds and updates DOM nodes with one.
 
+To drag, press or focus parts of a drawing, in a framework or without one, see the [interaction guide](docs/interaction.md).
+
 ## Run the studies
 
 Requires Node 24.11 or newer and the pnpm version pinned in `package.json`.
