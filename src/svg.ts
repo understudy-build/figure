@@ -48,6 +48,13 @@ export type Mark = <T>(render: Renderer<T>) => T
 
 const name = /^[a-zA-Z_][\w.:-]*$/
 
+function writable(key: string, value: unknown): void {
+  if (typeof value !== "string" && typeof value !== "number")
+    throw new TypeError("Expected a string or a number in " + key)
+  if (typeof value === "number" && !Number.isFinite(value))
+    throw new RangeError("Invalid SVG number in " + key)
+}
+
 export function element(
   tag: string,
   {
@@ -60,13 +67,13 @@ export function element(
 ): Mark {
   return (render) => {
     if (!name.test(tag)) throw new TypeError("Invalid SVG tag name")
-    for (const [key, value] of Object.entries(attrs)) {
+    const painted = "tone" in attrs ? paint(attrs) : attrs
+    for (const [key, value] of Object.entries(painted)) {
       if (!name.test(key)) throw new TypeError("Invalid SVG attribute name")
-      if (typeof value === "number" && !Number.isFinite(value))
-        throw new RangeError("Invalid SVG number in " + key)
+      writable(key, value)
     }
     return render(tag, {
-      attrs: attrs.tone ? paint(attrs) : attrs,
+      attrs: painted,
       children: typeof children === "string" ? children : children.map((child) => child(render)),
     })
   }
@@ -95,6 +102,8 @@ export function drawing(
 ): Mark {
   if (!viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0)
     throw new RangeError("Expected a finite viewBox with positive width and height")
+  // The root joins its style with others, which would turn any value into text.
+  writable("style", attrs?.["style"] ?? "")
   return themed(
     element("svg", {
       attrs: {
