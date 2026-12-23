@@ -54,3 +54,15 @@ createElement(Fig.Angle, { at, from: 0, to: 1, radius: 8 })
 createElement(Fig.Path, { d: fig.circle(5, { at }) })
 // @ts-expect-error a path takes SVG path data or a curve
 createElement(Fig.Path, { d: [at, at] })
+
+const along = fig.curve([at, [40, 10], [40, 30]], { open: true, fillet: 6 })
+createElement(Fig.Arrow, { along, tone: "accent" })
+Solid.Arrow({ along })
+export const bent: ComponentProps<typeof Svelte.Arrow> = { along }
+h(Vue.Arrow, { along })
+// @ts-expect-error an arrow follows a curve or runs between two points
+createElement(Fig.Arrow, { along, from: at, to: [40, 30] })
+// @ts-expect-error an arrow follows a curve or runs between two points
+Solid.Arrow({ along, to: [40, 30] })
+// @ts-expect-error a guide is always straight
+createElement(Fig.Guide, { along })

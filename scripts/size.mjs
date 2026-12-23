@@ -40,6 +40,7 @@ const bundle = async (file, names) => {
 await Promise.all(
   Object.entries({
     geometry: ["polar", "projection"],
+    arrow: ["drawing", "arrow", "toSvg"],
     dimension: ["drawing", "dimension", "toSvg"],
     core: null,
     dom: ["draw", "toElement", "toPoint"],

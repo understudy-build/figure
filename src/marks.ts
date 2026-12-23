@@ -1,4 +1,4 @@
-import { commands, type Curve } from "./curve.ts"
+import { closes, commands, extent, heading, type Curve } from "./curve.ts"
 import { coordinates, positive, type Point } from "./geometry.ts"
 import { attributes, element, type Attributes, type Mark, type Style } from "./svg.ts"
 
@@ -77,18 +77,37 @@ export function arrow(from: Point, { to, ...style }: Style & { to: Point }): Mar
 }
 
 /**
- * Path data of an arrow. Its line can start some way after from, to leave room for a label, while
- * the head keeps the size the whole arrow gives it and always has its own length of line.
+ * An open curve with an arrowhead at its end. Apart from arrow, which would otherwise carry curves
+ * into the bundle of a drawing that has only straight ones.
+ */
+export function arrowAlong(curve: Curve, style: Style = {}): Mark {
+  if (closes(curve)) throw new TypeError("An arrow needs an open curve: a closed one has no end")
+  const length = Math.min(barb, extent(curve) / 3)
+  positive(length, "arrow length")
+  const tip = curve.segments.at(-1)!.to
+  const wings = head(tip, { length, heading: heading(curve, length) })
+  return stroke(commands(curve) + wings, attributes(style))
+}
+
+/**
+ * Path data of a straight arrow. Its line can start some way after from, to leave room for a label,
+ * while the head keeps the size the whole arrow gives it and always has its own length of line.
  */
 export function shaft(from: Point, { to, after = 0 }: { to: Point; after?: number }): string {
   const run = Math.hypot(to[0] - from[0], to[1] - from[1])
-  const angle = Math.atan2(to[1] - from[1], to[0] - from[0])
   const length = Math.min(barb, run / 3)
   positive(length, "arrow length")
-  const wing = (dir: number) =>
-    coordinates([to[0] - length * Math.cos(angle + dir), to[1] - length * Math.sin(angle + dir)])
+  const wings = head(to, { length, heading: Math.atan2(to[1] - from[1], to[0] - from[0]) })
   const skip = Math.max(0, Math.min(after, run - length)) / run
   const start: Point = [from[0] + (to[0] - from[0]) * skip, from[1] + (to[1] - from[1]) * skip]
-  const d = "M" + coordinates(start) + "L" + coordinates(to)
-  return d + "M" + wing(-0.45) + "L" + coordinates(to) + "L" + wing(0.45)
+  return "M" + coordinates(start) + "L" + coordinates(to) + wings
+}
+
+function head(tip: Point, { length, heading: ahead }: { length: number; heading: number }): string {
+  const wing = (lean: number) =>
+    coordinates([
+      tip[0] - length * Math.cos(ahead + lean),
+      tip[1] - length * Math.sin(ahead + lean),
+    ])
+  return "M" + wing(-0.45) + "L" + coordinates(tip) + "L" + wing(0.45)
 }

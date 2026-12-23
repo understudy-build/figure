@@ -69,6 +69,7 @@ export const Arrow: FunctionalComponent<p.ArrowProps> = component<p.ArrowProps>(
   ...style,
   "from",
   "to",
+  "along",
 ])
 export const Path: FunctionalComponent<p.PathProps> = component<p.PathProps>(p.path, [
   ...style,

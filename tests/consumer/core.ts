@@ -50,5 +50,9 @@ const plate = fig.curve(
 )
 if (!fig.toSvg(fig.path(plate)).includes("A")) throw new Error("No arc in the curve")
 space.extrude(plate, { depth: 4, holes: [fig.circle(5, { at: [20, 15] })] })
+const route = fig.curve([center, [80, 35], [80, 60]], { open: true, fillet: 12, fit: true })
+fig.arrowAlong(route, { tone: "accent" })
+// @ts-expect-error a curve brings its own end
+fig.arrowAlong(route, { to: [80, 30] })
 // @ts-expect-error a step is a point or an arc, not a number
 fig.curve([0, 1])

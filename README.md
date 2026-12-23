@@ -155,7 +155,7 @@ export const Plate = () => (
 )
 ```
 
-A curve is lines and circular arcs: rounded corners, arcs through a point or about a center, offsets and copies repeated around a center. `Fig.Path` draws it with exact SVG arcs, and `space.extrude` and `space.lathe` take it as an outline or profile. The [guide to curves](docs/curves.md) covers fillets, smooth corners, offsets and errors.
+A curve is lines and circular arcs: rounded corners, arcs through a point or about a center, offsets and copies repeated around a center. `Fig.Path` draws it with exact SVG arcs, and `space.extrude` and `space.lathe` take it as an outline or profile. The [guide to curves](docs/curves.md) covers fillets, corners that shrink with their sides, smooth corners, arrows along a curve, offsets and errors.
 
 ## Theme drawings
 
@@ -273,17 +273,19 @@ A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on e
 
 ## Primitives and geometry
 
-| To draw                                  | Use                                                         |
-| ---------------------------------------- | ----------------------------------------------------------- |
-| A point, construction line, or direction | `Fig.Point`, `Fig.Guide`, `Fig.Arrow`                       |
-| A measurement, callout, or label         | `Fig.Dimension`, `Fig.Angle`, `Fig.Leader`, `Fig.Text`      |
-| A linear ruler or radial dial            | `Fig.Scale`                                                 |
-| A circular magnified inset               | `Fig.Detail`                                                |
-| A 3D part or any core `Mark`             | `Fig.Mark`                                                  |
-| A custom shape or transform              | `Fig.Path`, native `<circle>`, `<g>`, or other SVG elements |
-| A shape of lines and arcs                | [`curve`](docs/curves.md), `circle`, then `Fig.Path`        |
-| A region lined like a section            | `Fig.Hatch`                                                 |
+| To draw                                  | Use                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| A point, construction line, or direction | `Fig.Point`, `Fig.Guide`, `Fig.Arrow`                                                |
+| A measurement, callout, or label         | `Fig.Dimension`, `Fig.Angle`, `Fig.Leader`, `Fig.Text`                               |
+| A linear ruler or radial dial            | `Fig.Scale`                                                                          |
+| A circular magnified inset               | `Fig.Detail`                                                                         |
+| A 3D part or any core `Mark`             | `Fig.Mark`                                                                           |
+| A custom shape or transform              | `Fig.Path`, native `<circle>`, `<g>`, or other SVG elements                          |
+| A torque, a flow or a routed edge        | `Fig.Arrow along={curve}` with a [curve](docs/curves.md#put-an-arrowhead-on-a-curve) |
+| A shape of lines and arcs                | [`curve`](docs/curves.md), `circle`, then `Fig.Path`                                 |
+| A region lined like a section            | `Fig.Hatch`                                                                          |
 
+- `Fig.Arrow` takes `from` and `to`, or `along` with an open curve, never both. The core marks are `arrow(from, { to })` and `arrowAlong(curve)`.
 - `Fig.Scale` draws `steps + 1` ticks for `kind="linear"` (including both endpoints) and `steps` ticks for `kind="radial"` (closing at tick 0). Defaults: `major` `5`, `majorLength` `14`, `minorLength` `5`.
 - `Fig.polar(center, { angle, radius, aspect })` measures `angle` clockwise in radians from the positive x-axis (`Fig.turn / 4` is a quarter turn); `aspect` scales the vertical radius (default `1`).
 - `Fig.Hatch` draws parallel strokes inside path data or a [curve](docs/curves.md). Set `pitch` for spacing (default 5) and `angle` for direction in clockwise radians (default −π/4). Nested outlines leave holes. Adjacent regions with the same pitch and angle share their rows. The core mark is `hatch(outline, { pitch, angle })`.

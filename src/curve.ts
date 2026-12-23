@@ -686,6 +686,29 @@ export function points(shape: Curve, { tolerance = 0.1 }: { tolerance?: number }
   return out
 }
 
+/** How long a curve is from end to end. */
+export function extent(shape: Curve): number {
+  return pieces(shape).reduce((sum, piece) => sum + lengthOf(piece), 0)
+}
+
+/**
+ * Where an arrowhead of this length points at the end of a curve. Over a line that is the way the
+ * curve ends. Over an arc it leans by half of what the arc turns under it, so the wings straddle
+ * the arc. An arc that runs into a shorter last line counts for the part under the head, so the
+ * head turns smoothly when that line shrinks away.
+ */
+export function heading(shape: Curve, length: number): number {
+  const list = pieces(shape)
+  const last = list.at(-1)!
+  const [x, y] = tangent(last, 1)
+  const line = straight(last.bulge) ? lengthOf(last) : 0
+  const arc = line ? list.at(-2) : last
+  const ahead = Math.atan2(y, x)
+  if (!arc || line >= length || (line && Math.abs(turnAt(arc, last)) > 1e-6)) return ahead
+  const covered = Math.min(length - line, lengthOf(arc))
+  return ahead - (2 * Math.atan(arc.bulge) * covered ** 2) / lengthOf(arc) / length
+}
+
 /** SVG path data with exact arcs. */
 export function commands(shape: Curve): string {
   let d = "M" + coordinates(shape.start)

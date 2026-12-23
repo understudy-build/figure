@@ -121,14 +121,31 @@ route([200, 0]) // a straight line
 
 `repeat` joins copies whose ends meet. Ends that do not meet are joined by a line, so a gear tooth can leave its root as a straight gap.
 
+## Put an arrowhead on a curve
+
+```tsx
+const torque = curve([[40, 0], { to: [0, 40], through: [-28, -28] }], { open: true })
+
+export const Torque = () => (
+  <Fig.Figure viewBox={[-60, -60, 120, 120]} label="Torque">
+    <Fig.Arrow along={torque} tone="accent" />
+  </Fig.Figure>
+)
+```
+
+`Fig.Arrow along={curve}` draws an open curve with a head at its end. The core mark is `arrowAlong(curve, style)`, apart from `arrow(from, { to })` so that a drawing with only straight arrows leaves the curve code out of its bundle.
+
+The head is as long as on a straight arrow: 8 units, or a third of the curve when that is shorter. It points the way the curve ends. On an arc it leans into the turn, as the heads of `Fig.Angle` do, so its wings straddle the line.
+
 ## Use a curve
 
-| Consumer                                   | Takes                                                                          |
-| ------------------------------------------ | ------------------------------------------------------------------------------ |
-| `path(d)` and `Fig.Path d={...}`           | SVG path data or a curve, drawn with exact `A` commands, full circles included |
-| `space.extrude(outline, { depth, holes })` | A closed curve or a point list for the outline and each hole                   |
-| `space.lathe(profile, { steps })`          | An open curve from axis to axis, or a closed curve, which turns into a ring    |
-| `points(curve, { tolerance })`             | Points along the curve, for any other consumer                                 |
+| Consumer                                        | Takes                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `path(d)` and `Fig.Path d={...}`                | SVG path data or a curve, drawn with exact `A` commands, full circles included |
+| `arrowAlong(curve)` and `Fig.Arrow along={...}` | An open curve, drawn with a head at its end                                    |
+| `space.extrude(outline, { depth, holes })`      | A closed curve or a point list for the outline and each hole                   |
+| `space.lathe(profile, { steps })`               | An open curve from axis to axis, or a closed curve, which turns into a ring    |
+| `points(curve, { tolerance })`                  | Points along the curve, for any other consumer                                 |
 
 `points` places points within `tolerance` of each arc (default `0.1`), and never more than 1/24 of a turn apart, so an extruded arc stays one smooth surface with an outline that follows the view. Lower the tolerance for large parts. A closed curve does not repeat its first point.
 
@@ -137,4 +154,4 @@ A curve stores each arc by its end point and its bulge: the tangent of a quarter
 ## Errors
 
 - `RangeError`: coordinates or sizes that are not finite, a fillet larger than its corner allows (unless `fit` is set), a curve whose steps all lie on one point, an offset that collapses, an arc `through` three points in a line, an arc `around` a center its ends are not equally far from, and a `repeat` with a `count` below 2.
-- `TypeError`: an open curve passed as an outline to `extrude`, a fillet at either end of an open curve, a smooth fillet next to an arc, `smooth` on a curve without a fillet, and a curve passed to `repeat` that is already closed.
+- `TypeError`: an open curve passed as an outline to `extrude`, a fillet at either end of an open curve, a smooth fillet next to an arc, `smooth` on a curve without a fillet, a curve passed to `repeat` that is already closed, and an arrow along a closed curve.
