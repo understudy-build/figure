@@ -153,21 +153,34 @@ const end = computed<Fig.Point>(() => [32 + ms.value * 5, 90])
 
 ## Vanilla DOM
 
-Build a `Mark` with `@understudy-build/figure` and create an `SVGElement` with `toElement`. Pass a second `Document` argument when mounting inside an iframe or another realm.
+Build a `Mark` with `@understudy-build/figure` and `draw` it into an `<svg>` of the page, such as `<svg id="diagram"></svg>`. The first draw and every update are the same call.
 
 ```ts
 import * as fig from "@understudy-build/figure"
-import { toElement } from "@understudy-build/figure/dom"
+import { draw } from "@understudy-build/figure/dom"
 import { paper } from "@understudy-build/figure/themes"
 
-const ruler = fig.drawing({ viewBox: [0, 0, 544, 120], label: "Delay of 48 ms", theme: paper }, [
-  fig.scale({ kind: "linear", from: [32, 90], length: 480, steps: 96, major: 8 }),
-  fig.point([272, 90], { tone: "accent" }),
-  fig.dimension([32, 90], { to: [272, 90], offset: -50, label: "48 ms" }),
-])
+const ruler = (ms: number) =>
+  fig.drawing({ viewBox: [0, 0, 544, 120], label: `Delay of ${ms} ms`, theme: paper }, [
+    fig.scale({ kind: "linear", from: [32, 90], length: 480, steps: 96, major: 8 }),
+    fig.point([32 + ms * 5, 90], { tone: "accent" }),
+    fig.dimension([32, 90], { to: [32 + ms * 5, 90], offset: -50, label: `${ms} ms` }),
+  ])
 
-document.querySelector("#diagram")?.replaceChildren(toElement(ruler))
+const svg = document.querySelector<SVGSVGElement>("#diagram")
+if (svg) {
+  draw(ruler(48), svg)
+  draw(ruler(64), svg)
+}
 ```
+
+- A tag drawn again in the same place keeps its DOM node, and with it any listener, focus or pointer capture. Places are counted, not named: adding a mark in the middle of a list hands each later node to the mark before it. Add optional marks at the end, or leave `group([])` where one is missing.
+- The drawing owns everything inside the `<svg>`: a class or a child added there by hand is gone after the next draw. On the `<svg>` itself, `draw` removes only attributes it wrote, so an `id` or a `class` from the page stays. It does write `style`; put your own in a stylesheet or in `attrs`.
+- A mark that throws leaves the `<svg>` as it was. A mark whose root is not an `<svg>`, such as a bare `arrow`, throws a `TypeError`: wrap it in `drawing`.
+
+`toElement(ruler(48))` returns a new `<svg>` to append yourself, which `draw` can then update. Pass a second `Document` argument when building for an iframe or another realm.
+
+To drag, press or focus parts of a drawing, see the [interaction guide](interaction.md).
 
 ## Share a drawing with a server
 

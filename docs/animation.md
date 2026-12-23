@@ -138,9 +138,11 @@ const viewBox = frame([0, 1, 2, 3, 4, 5, 6, 7].map((step) => at((step / 8) * tur
 
 ## Without a framework
 
+With `<svg id="dial"></svg>` in the page:
+
 ```ts
 import { arrow, drawing, polar, scale, turn, type Point } from "@understudy-build/figure"
-import { toElement } from "@understudy-build/figure/dom"
+import { draw } from "@understudy-build/figure/dom"
 import { animate } from "motion"
 
 const center: Point = [140, 136]
@@ -150,12 +152,11 @@ const dial = (degrees: number) =>
     arrow(center, { to: polar(center, { angle: (degrees * turn) / 360, radius: 102 }) }),
   ])
 
-const host = document.querySelector("#dial")
-animate(0, 270, {
-  duration: 2,
-  onUpdate: (degrees) => host?.replaceChildren(toElement(dial(degrees))),
-})
+const svg = document.querySelector<SVGSVGElement>("#dial")
+if (svg) animate(0, 270, { duration: 2, onUpdate: (degrees) => draw(dial(degrees), svg) })
 ```
+
+`draw` changes only what differs from the frame before, so a [part being dragged or holding focus](interaction.md) keeps its node while the drawing moves.
 
 ## Respect reduced motion
 

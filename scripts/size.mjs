@@ -42,7 +42,7 @@ await Promise.all(
     geometry: ["polar", "projection"],
     dimension: ["drawing", "dimension", "toSvg"],
     core: null,
-    dom: ["toElement"],
+    dom: ["draw", "toElement"],
     space: null,
   }).map(async ([label, names]) => {
     const file = manifest.exports[label === "dom" || label === "space" ? "./" + label : "."].default

@@ -218,7 +218,7 @@ const svg = toSvg(ruler, { theme: paper })
 
 The core entry point has no dependencies and touches no DOM, so it runs in Node, a worker or an edge function. It exports every primitive as a lower-case function with the component's props as its options (`Fig.Dimension` is `dimension`) and `drawing` in place of `Fig.Figure`. A standalone file cannot read page CSS: pass a full preset and `toSvg` writes its colors, weights and fonts as plain values, which rasterizers such as resvg and `sharp` draw as a browser does.
 
-`drawing` returns a `Mark`, and the same mark goes to `toElement` from `@understudy-build/figure/dom` to mount it in a page, or to `<Fig.Figure drawing={ruler} />` to render it in an app. See the [framework and core guide](docs/frameworks.md).
+`drawing` returns a `Mark`, and the same mark goes to `draw` from `@understudy-build/figure/dom` to show and update it in a page, or to `<Fig.Figure drawing={ruler} />` to render it in an app. See the [framework and core guide](docs/frameworks.md).
 
 ## Frame a drawing
 
@@ -308,7 +308,7 @@ Pass untrusted user input only as labels or text content. `toSvg` escapes text a
 
 [Solid](docs/frameworks.md#solid), [Svelte](docs/frameworks.md#svelte), and [Vue](docs/frameworks.md#vue) expose the same components as React, each as an optional peer dependency.
 
-To target another renderer, invoke any `Mark` with a [`Renderer`](src/svg.ts) function; [src/dom.ts](src/dom.ts) is a minimal reference implementation.
+To target another renderer, invoke any `Mark` with a [`Renderer`](src/svg.ts) function; [src/dom.ts](src/dom.ts) builds and updates DOM nodes with one.
 
 ## Run the studies
 

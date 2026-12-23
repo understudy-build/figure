@@ -21,6 +21,7 @@
     "paths": {
       "@understudy-build/figure": ["./src/index.ts"],
       "@understudy-build/figure/*": ["./src/adapters/*.ts"],
+      "@understudy-build/figure/dom": ["./src/dom.ts"],
       "@understudy-build/figure/space": ["./src/space.ts"],
       "@understudy-build/figure/themes": ["./src/themes.ts"]
     }
