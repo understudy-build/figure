@@ -26,7 +26,7 @@ export function Echo() {
 }
 ```
 
-`Fig.ThemeProvider` adds no wrapper DOM element; nested providers inherit omitted fields from their parent. Inside a figure, `tone` (`"ink"`, `"muted"`, or `"accent"`) sets `currentColor`. An explicit `stroke` (for lines) or `fill` (for solid points and text) overrides the tone for that property, and `tone="ink"` resets back to the primary color inside a colored group.
+`Fig.ThemeProvider` adds no wrapper DOM element; nested providers inherit omitted fields from their parent. Inside a figure, `tone` (`"ink"`, `"muted"`, or `"accent"`) sets `currentColor`. An explicit `stroke` (for lines) or `fill` (for solid points and text) overrides the tone for that property, and `tone="ink"` resets back to the primary color inside a colored group. For any color beyond the three tones, pass `attrs: { color: "#b3261e" }`: marks paint with `currentColor`, so it recolors an arrow's line and head, or a leader's line, dot and label, together, whereas `stroke` on a leader reaches only its line and `fill` neither its dot nor its label.
 
 | Preset      | Background    | Ink      | Accent   | Also changes                         |
 | ----------- | ------------- | -------- | -------- | ------------------------------------ |

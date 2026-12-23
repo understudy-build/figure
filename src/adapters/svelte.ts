@@ -17,6 +17,7 @@ import TextView from "./Text.svelte"
 import ThemeProviderView from "./ThemeProvider.svelte"
 
 export { polar, projection, turn, type Point3 } from "../geometry.ts"
+export { width } from "../marks.ts"
 export type { Theme, Tone } from "../theme.ts"
 export type { Attributes, ViewBox } from "../svg.ts"
 export type Mark = import("../svg.ts").Mark

@@ -5,6 +5,14 @@ import * as space from "../src/space.ts"
 
 const tight = (marks: readonly fig.Mark[]) => fig.frame(marks, { margin: 0 })
 
+/** A label in a box this wide. */
+const boxed = (across: number) => [
+  fig.element("rect", {
+    attrs: { x: 50 - across / 2, y: 40, width: across, height: 20, stroke: "currentColor" },
+  }),
+  fig.text("0.5 m", { at: [50, 50] }),
+]
+
 describe("frame", () => {
   it("holds lines with their stroke, and adds the margin on whole units", () => {
     const marks = [fig.path("M10 20H110V70")]
@@ -38,6 +46,13 @@ describe("frame", () => {
       attrs: { "font-size": 20, "text-anchor": "start" },
     })
     expect(tight([sized])).toEqual([50, 40, 60, 20])
+  })
+
+  it("gives a box sized by `width` the room its label needs", () => {
+    expect(fig.width("0.5 m")).toBeCloseTo(39, 9)
+    expect(fig.width("0.5 m", 20)).toBeCloseTo(60, 9)
+    expect(fig.check(boxed(fig.width("0.5 m")))).toEqual([])
+    expect(fig.check(boxed(fig.width("0.5 m") - 4))).toMatchObject([{ kind: "crossed" }])
   })
 
   it("holds every part of an annotation, turned or not", () => {

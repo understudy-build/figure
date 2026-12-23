@@ -1,4 +1,4 @@
-import { commands, type Curve } from "./curve.ts"
+import { closes, commands, extent, heading, type Curve } from "./curve.ts"
 import { coordinates, positive, type Point } from "./geometry.ts"
 import { attributes, element, type Attributes, type Mark, type Style } from "./svg.ts"
 
@@ -62,7 +62,10 @@ export function text(
   })
 }
 
-/** Nothing measures text, so a label counts as wide as a monospace font would set it. */
+/**
+ * The width `frame` and `check` give a label. Nothing measures text, so it counts as wide as a
+ * monospace font would set it, at 0.6 of its font size per character.
+ */
 export function width(label: string, size: number = fontSize): number {
   return 0.6 * size * label.length
 }
@@ -72,23 +75,42 @@ export const fontSize = 13
 /** How long an arrowhead grows. An arrow under three times this takes a third of its length. */
 export const barb = 8
 
-export function arrow(from: Point, { to, ...style }: Style & { to: Point }): Mark {
-  return stroke(shaft(from, { to }), attributes(style))
+/** An arrow from a point to another, or along an open curve to its end. */
+export function arrow(from: Point, options: Style & { to: Point }): Mark
+export function arrow(along: Curve, style?: Style): Mark
+export function arrow(subject: Point | Curve, { to, ...style }: Style & { to?: Point } = {}): Mark {
+  if (!("segments" in subject)) {
+    if (!to) throw new TypeError("An arrow from a point needs a point to reach")
+    return stroke(shaft(subject, { to }), attributes(style))
+  }
+  if (to) throw new TypeError("An arrow along a curve ends where the curve does")
+  if (closes(subject)) throw new TypeError("An arrow needs an open curve: a closed one has no end")
+  const length = Math.min(barb, extent(subject) / 3)
+  positive(length, "arrow length")
+  const tip = subject.segments.at(-1)!.to
+  const wings = head(tip, { length, heading: heading(subject, length) })
+  return stroke(commands(subject) + wings, attributes(style))
 }
 
 /**
- * Path data of an arrow. Its line can start some way after from, to leave room for a label, while
- * the head keeps the size the whole arrow gives it and always has its own length of line.
+ * Path data of a straight arrow. Its line can start some way after from, to leave room for a label,
+ * while the head keeps the size the whole arrow gives it and always has its own length of line.
  */
 export function shaft(from: Point, { to, after = 0 }: { to: Point; after?: number }): string {
   const run = Math.hypot(to[0] - from[0], to[1] - from[1])
-  const angle = Math.atan2(to[1] - from[1], to[0] - from[0])
   const length = Math.min(barb, run / 3)
   positive(length, "arrow length")
-  const wing = (dir: number) =>
-    coordinates([to[0] - length * Math.cos(angle + dir), to[1] - length * Math.sin(angle + dir)])
+  const wings = head(to, { length, heading: Math.atan2(to[1] - from[1], to[0] - from[0]) })
   const skip = Math.max(0, Math.min(after, run - length)) / run
   const start: Point = [from[0] + (to[0] - from[0]) * skip, from[1] + (to[1] - from[1]) * skip]
-  const d = "M" + coordinates(start) + "L" + coordinates(to)
-  return d + "M" + wing(-0.45) + "L" + coordinates(to) + "L" + wing(0.45)
+  return "M" + coordinates(start) + "L" + coordinates(to) + wings
+}
+
+function head(tip: Point, { length, heading: ahead }: { length: number; heading: number }): string {
+  const wing = (lean: number) =>
+    coordinates([
+      tip[0] - length * Math.cos(ahead + lean),
+      tip[1] - length * Math.sin(ahead + lean),
+    ])
+  return "M" + wing(-0.45) + "L" + coordinates(tip) + "L" + wing(0.45)
 }

@@ -12,6 +12,7 @@ import SvelteSignal from "../examples/Signal.svelte"
 import VueSignal from "../examples/Signal.vue"
 import {
   Angle as ReactAngle,
+  Arrow as ReactArrow,
   Figure as ReactFigure,
   Hatch as ReactHatch,
   Mark as ReactMark,
@@ -19,6 +20,7 @@ import {
 } from "../src/adapters/react.ts"
 import {
   Angle as SolidAngle,
+  Arrow as SolidArrow,
   Figure as SolidFigure,
   Hatch as SolidHatch,
   Mark as SolidMark,
@@ -26,6 +28,7 @@ import {
 } from "../src/adapters/solid.ts"
 import {
   Angle as SvelteAngle,
+  Arrow as SvelteArrow,
   Figure as SvelteFigure,
   Hatch as SvelteHatch,
   Mark as SvelteMark,
@@ -33,6 +36,7 @@ import {
 } from "../src/adapters/svelte.ts"
 import {
   Angle as VueAngle,
+  Arrow as VueArrow,
   Figure as VueFigure,
   Hatch as VueHatch,
   Mark as VueMark,
@@ -146,3 +150,43 @@ for (const [name, render] of Object.entries(hatches)) {
     expect(svg).toContain("var(--fig-accent")
   })
 }
+
+const route = fig.curve(
+  [
+    [0, 0],
+    [40, 0],
+    [40, 30],
+  ],
+  { open: true, fillet: 8 },
+)
+const bent = { along: route, tone: "accent" } as const
+const straight = { from: [0, 0], to: [40, 0] } as const
+const arrows = {
+  React: () => [
+    renderToStaticMarkup(createElement(ReactArrow, bent)),
+    renderToStaticMarkup(createElement(ReactArrow, straight)),
+  ],
+  Solid: () => [solid(() => SolidArrow(bent)), solid(() => SolidArrow(straight))],
+  Svelte: () => [
+    svelte(SvelteArrow, { props: bent }).body,
+    svelte(SvelteArrow, { props: straight }).body,
+  ],
+  Vue: () => [vue(h(VueArrow, bent)), vue(h(VueArrow, straight))],
+}
+const data = (svg: string) => svg.match(/ d="[^"]*"/)![0]
+for (const [name, render] of Object.entries(arrows)) {
+  it(name + " draws an arrow along a curve or between two points", async () => {
+    const [along, between] = await Promise.all(render().map(async (html) => html))
+    expect(along).toContain(data(fig.toSvg(fig.arrow(route))))
+    expect(along).toContain("var(--fig-accent")
+    expect(between).toContain(data(fig.toSvg(fig.arrow([0, 0], { to: [40, 0] }))))
+  })
+}
+
+it("rejects an arrow given both a curve and its ends", () => {
+  const both = { ...bent, ...straight }
+  // @ts-expect-error the types already keep the two forms apart
+  expect(() => renderToStaticMarkup(createElement(ReactArrow, both))).toThrow(
+    new TypeError("Pass an arrow a curve along, or from and to"),
+  )
+})

@@ -48,6 +48,13 @@ export type Mark = <T>(render: Renderer<T>) => T
 
 const name = /^[a-zA-Z_][\w.:-]*$/
 
+function writable(key: string, value: unknown): void {
+  if (typeof value !== "string" && typeof value !== "number")
+    throw new TypeError("Expected a string or a number in " + key)
+  if (typeof value === "number" && !Number.isFinite(value))
+    throw new RangeError("Invalid SVG number in " + key)
+}
+
 export function element(
   tag: string,
   {
@@ -60,13 +67,18 @@ export function element(
 ): Mark {
   return (render) => {
     if (!name.test(tag)) throw new TypeError("Invalid SVG tag name")
-    for (const [key, value] of Object.entries(attrs)) {
+    const painted = attrs.tone ? paint(attrs) : attrs
+    // The types rule out undefined, but JavaScript and JSX pass it for an attribute to leave out.
+    let gaps = false
+    for (const [key, value] of Object.entries<unknown>(painted)) {
       if (!name.test(key)) throw new TypeError("Invalid SVG attribute name")
-      if (typeof value === "number" && !Number.isFinite(value))
-        throw new RangeError("Invalid SVG number in " + key)
+      if (value === undefined) gaps = true
+      else writable(key, value)
     }
     return render(tag, {
-      attrs: attrs.tone ? paint(attrs) : attrs,
+      attrs: gaps
+        ? Object.fromEntries(Object.entries(painted).filter(([, value]) => value !== undefined))
+        : painted,
       children: typeof children === "string" ? children : children.map((child) => child(render)),
     })
   }
@@ -78,6 +90,7 @@ export function group(children: readonly Mark[], attrs: Attributes = {}): Mark {
 
 export type ViewBox = readonly [x: number, y: number, width: number, height: number]
 
+/** The root is an image unless `attrs.role` says it holds parts to focus or press. */
 export function drawing(
   {
     viewBox,
@@ -94,6 +107,8 @@ export function drawing(
 ): Mark {
   if (!viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0)
     throw new RangeError("Expected a finite viewBox with positive width and height")
+  // The root joins its style with others, which would turn any value into text.
+  writable("style", attrs?.["style"] ?? "")
   return themed(
     element("svg", {
       attrs: {
@@ -111,7 +126,7 @@ export function drawing(
           .join(";"),
         xmlns: "http://www.w3.org/2000/svg",
         viewBox: viewBox.join(" "),
-        role: "img",
+        role: attrs?.["role"] ?? "img",
         "aria-label": label,
       },
       children,

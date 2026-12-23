@@ -155,7 +155,7 @@ export const Plate = () => (
 )
 ```
 
-A curve is lines and circular arcs: rounded corners, arcs through a point or about a center, offsets and copies repeated around a center. `Fig.Path` draws it with exact SVG arcs, and `space.extrude` and `space.lathe` take it as an outline or profile. The [guide to curves](docs/curves.md) covers fillets, smooth corners, offsets and errors.
+A curve is lines and circular arcs: rounded corners, arcs through a point or about a center, offsets and copies repeated around a center. `Fig.Path` draws it with exact SVG arcs, and `space.extrude` and `space.lathe` take it as an outline or profile. The [guide to curves](docs/curves.md) covers fillets, corners that shrink with their sides, smooth corners, arrows along a curve, offsets and errors.
 
 ## Theme drawings
 
@@ -218,7 +218,7 @@ const svg = toSvg(ruler, { theme: paper })
 
 The core entry point has no dependencies and touches no DOM, so it runs in Node, a worker or an edge function. It exports every primitive as a lower-case function with the component's props as its options (`Fig.Dimension` is `dimension`) and `drawing` in place of `Fig.Figure`. A standalone file cannot read page CSS: pass a full preset and `toSvg` writes its colors, weights and fonts as plain values, which rasterizers such as resvg and `sharp` draw as a browser does.
 
-`drawing` returns a `Mark`, and the same mark goes to `toElement` from `@understudy-build/figure/dom` to mount it in a page, or to `<Fig.Figure drawing={ruler} />` to render it in an app. See the [framework and core guide](docs/frameworks.md).
+`drawing` returns a `Mark`, and the same mark goes to `draw` from `@understudy-build/figure/dom` to show and update it in a page, or to `<Fig.Figure drawing={ruler} />` to render it in an app. See the [framework and core guide](docs/frameworks.md).
 
 ## Frame a drawing
 
@@ -237,7 +237,7 @@ const ruler = drawing({ viewBox: frame(marks), label: "Delay of 48 ms" }, marks)
 `frame` measures the marks and returns the `viewBox` that holds them, on whole units, with a `margin` of 16 around them: `frame(marks, { margin: 40 })` leaves more. Nothing is cut off and no extent is guessed.
 
 - A line counts with its stroke width, and a clipped group such as `detail` counts as its lens.
-- A label counts as a box 0.6 of its font size wide per character. That is exact for a monospace font and a little wide for most others.
+- A label counts as a box 0.6 of its font size wide per character. That is exact for a monospace font and a little wide for most others. `width("48 ms")` returns that number at the default size of 13, and `width("48 ms", 20)` at 20: use it to size a box around a label, and `check` agrees with the box. The framework entries export it too, as `Fig.width`.
 - A [3D view](docs/space.md#set-up-the-camera) is a mark too, so its camera can keep the default `origin`.
 - An animated drawing needs one frame for all its moments: [pass the marks of several together](docs/animation.md#hold-the-frame-still).
 
@@ -273,17 +273,19 @@ A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on e
 
 ## Primitives and geometry
 
-| To draw                                  | Use                                                         |
-| ---------------------------------------- | ----------------------------------------------------------- |
-| A point, construction line, or direction | `Fig.Point`, `Fig.Guide`, `Fig.Arrow`                       |
-| A measurement, callout, or label         | `Fig.Dimension`, `Fig.Angle`, `Fig.Leader`, `Fig.Text`      |
-| A linear ruler or radial dial            | `Fig.Scale`                                                 |
-| A circular magnified inset               | `Fig.Detail`                                                |
-| A 3D part or any core `Mark`             | `Fig.Mark`                                                  |
-| A custom shape or transform              | `Fig.Path`, native `<circle>`, `<g>`, or other SVG elements |
-| A shape of lines and arcs                | [`curve`](docs/curves.md), `circle`, then `Fig.Path`        |
-| A region lined like a section            | `Fig.Hatch`                                                 |
+| To draw                                  | Use                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| A point, construction line, or direction | `Fig.Point`, `Fig.Guide`, `Fig.Arrow`                                                |
+| A measurement, callout, or label         | `Fig.Dimension`, `Fig.Angle`, `Fig.Leader`, `Fig.Text`                               |
+| A linear ruler or radial dial            | `Fig.Scale`                                                                          |
+| A circular magnified inset               | `Fig.Detail`                                                                         |
+| A 3D part or any core `Mark`             | `Fig.Mark`                                                                           |
+| A custom shape or transform              | `Fig.Path`, native `<circle>`, `<g>`, or other SVG elements                          |
+| A torque, a flow or a routed edge        | `Fig.Arrow along={curve}` with a [curve](docs/curves.md#put-an-arrowhead-on-a-curve) |
+| A shape of lines and arcs                | [`curve`](docs/curves.md), `circle`, then `Fig.Path`                                 |
+| A region lined like a section            | `Fig.Hatch`                                                                          |
 
+- `Fig.Arrow` takes `from` and `to`, or `along` with an open curve, never both. The core mark is `arrow(from, { to })` or `arrow(curve)`.
 - `Fig.Scale` draws `steps + 1` ticks for `kind="linear"` (including both endpoints) and `steps` ticks for `kind="radial"` (closing at tick 0). Defaults: `major` `5`, `majorLength` `14`, `minorLength` `5`.
 - `Fig.polar(center, { angle, radius, aspect })` measures `angle` clockwise in radians from the positive x-axis (`Fig.turn / 4` is a quarter turn); `aspect` scales the vertical radius (default `1`).
 - `Fig.Hatch` draws parallel strokes inside path data or a [curve](docs/curves.md). Set `pitch` for spacing (default 5) and `angle` for direction in clockwise radians (default −π/4). Nested outlines leave holes. Adjacent regions with the same pitch and angle share their rows. The core mark is `hatch(outline, { pitch, angle })`.
@@ -293,12 +295,14 @@ A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on e
 
 Pass `tone`, `stroke`, `strokeWidth`, `fill`, and `opacity` directly on primitives, as props on a component and as options on a core mark: `<Fig.Arrow from={a} to={b} tone="accent" strokeWidth={2} />` is `arrow(a, { to: b, tone: "accent", strokeWidth: 2 })`. For other SVG attributes, pass their SVG names in `attrs`, such as `attrs={{ "stroke-dasharray": "4 5" }}`.
 
+`attrs` on `Fig.Figure` or `drawing` goes on the root `<svg>`. The `label` is always written as its `aria-label`. Its `role` is `img`, which hides the parts of a drawing from assistive tech; pass `attrs={{ role: "group" }}` when a part can be focused or pressed.
+
 Figure validates inputs at render time:
 
 - `RangeError`: non-finite coordinates or numbers, non-positive lengths, radii, zooms, or viewBox dimensions, or non-integer/non-positive scale `steps` and `major`.
 - `RangeError` from `hatch` for a nonpositive or nonfinite pitch, a nonfinite angle, or an outline spanning over a million rows or exceeding safe integer row indices.
 - `RangeError` from `frame`: marks that draw no shape or label, or a negative `margin`.
-- `TypeError`: an option a core mark does not take, such as `"stroke-width"` outside `attrs`, invalid SVG tag or attribute names, malformed `Detail` IDs, or passing `drawing` alongside `viewBox`, `label`, `attrs`, or children on `Figure`.
+- `TypeError`: an option a core mark does not take, such as `"stroke-width"` outside `attrs`, invalid SVG tag or attribute names, an attribute value that is neither a string nor a number (such as an [event handler](docs/interaction.md) or a style object; an attribute set to `undefined` is left out), malformed `Detail` IDs, or passing `drawing` alongside `viewBox`, `label`, `attrs`, or children on `Figure`.
 
 Pass untrusted user input only as labels or text content. `toSvg` escapes text and quoted attribute values, not arbitrary SVG semantics; keep tag names, attribute names, and path data under application control and cap user-supplied `steps`.
 
@@ -306,7 +310,9 @@ Pass untrusted user input only as labels or text content. `toSvg` escapes text a
 
 [Solid](docs/frameworks.md#solid), [Svelte](docs/frameworks.md#svelte), and [Vue](docs/frameworks.md#vue) expose the same components as React, each as an optional peer dependency.
 
-To target another renderer, invoke any `Mark` with a [`Renderer`](src/svg.ts) function; [src/dom.ts](src/dom.ts) is a minimal reference implementation.
+To target another renderer, invoke any `Mark` with a [`Renderer`](src/svg.ts) function; [src/dom.ts](src/dom.ts) builds and updates DOM nodes with one.
+
+To drag, press or focus parts of a drawing, in a framework or without one, see the [interaction guide](docs/interaction.md).
 
 ## Run the studies
 

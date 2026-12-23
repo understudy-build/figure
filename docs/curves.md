@@ -52,7 +52,7 @@ Curves are plain immutable data. Build them once, outside the component, unless 
 
 ## Lay out the steps
 
-`curve(steps, { fillet, smooth, open })` starts at the first step and draws to each step after it. A curve closes back to its first step unless `open` is set.
+`curve(steps, { fillet, smooth, fit, open })` starts at the first step and draws to each step after it. A curve closes back to its first step unless `open` is set.
 
 | Step              | Draws                                                                       |
 | ----------------- | --------------------------------------------------------------------------- |
@@ -73,7 +73,33 @@ A half turn about a center can go either way, so `around` rejects it. Give a poi
 
 `smooth: true` eases each fillet into its sides the way a squircle does. The corner leaves each side 1.528 radii before the corner, so its curvature has no sudden jump, and its middle passes where a circular fillet of the same radius would. Smooth fillets join two lines only. They are drawn as short tangent arcs that stay within a thousandth of the radius of the ideal curve.
 
-A fillet that needs more of a side than the side has throws a `RangeError`. Two fillets on one side share it.
+A fillet that needs more of a side than the side has throws a `RangeError`, because on a part a fillet is a dimension. Two fillets on one side share it.
+
+Set `fit: true` for a drawing whose sides follow state, such as a routed edge whose ends are dragged. A fillet that needs too much then shrinks instead of throwing:
+
+```ts
+import { curve, type Point } from "@understudy-build/figure"
+
+const route = ([x, y]: Point) =>
+  curve(
+    [
+      [0, 0],
+      [x / 2, 0],
+      [x / 2, y],
+      [x, y],
+    ],
+    { fillet: 12, fit: true, open: true },
+  )
+
+route([200, 60]) // both corners keep their radius of 12
+route([200, 16]) // the middle side is 16 long, so both corners take 8
+route([200, 0]) // a straight line
+```
+
+- Each corner uses at most the whole of its two sides. Two corners that still overrun the side between them divide it in proportion to what each would take. This holds for `{ to, fillet }` steps, arcs and `smooth` fillets too.
+- Radii follow the sides without a jump, so the drawing does not flicker while a side shrinks.
+- When every fillet fits, the curve is the same as without `fit`.
+- A side of no length is left out, and its neighbors meet in a sharp corner. A corner that turns straight back stays sharp too.
 
 ## Offset an outline
 
@@ -95,11 +121,28 @@ A fillet that needs more of a side than the side has throws a `RangeError`. Two 
 
 `repeat` joins copies whose ends meet. Ends that do not meet are joined by a line, so a gear tooth can leave its root as a straight gap.
 
+## Put an arrowhead on a curve
+
+```tsx
+const torque = curve([[40, 0], { to: [0, 40], through: [-28, -28] }], { open: true })
+
+export const Torque = () => (
+  <Fig.Figure viewBox={[-60, -60, 120, 120]} label="Torque">
+    <Fig.Arrow along={torque} tone="accent" />
+  </Fig.Figure>
+)
+```
+
+`Fig.Arrow along={curve}` draws an open curve with a head at its end. The core mark is `arrow(curve, style)`, the same function that takes `arrow(from, { to })`.
+
+The head is as long as on a straight arrow: 8 units, or a third of the curve when that is shorter. It points the way the curve ends. On an arc it leans into the turn, as the heads of `Fig.Angle` do, so its wings straddle the line.
+
 ## Use a curve
 
 | Consumer                                   | Takes                                                                          |
 | ------------------------------------------ | ------------------------------------------------------------------------------ |
 | `path(d)` and `Fig.Path d={...}`           | SVG path data or a curve, drawn with exact `A` commands, full circles included |
+| `arrow(curve)` and `Fig.Arrow along={...}` | An open curve, drawn with a head at its end                                    |
 | `space.extrude(outline, { depth, holes })` | A closed curve or a point list for the outline and each hole                   |
 | `space.lathe(profile, { steps })`          | An open curve from axis to axis, or a closed curve, which turns into a ring    |
 | `points(curve, { tolerance })`             | Points along the curve, for any other consumer                                 |
@@ -110,5 +153,5 @@ A curve stores each arc by its end point and its bulge: the tangent of a quarter
 
 ## Errors
 
-- `RangeError`: coordinates or sizes that are not finite, a fillet larger than its corner allows, an offset that collapses, an arc `through` three points in a line, an arc `around` a center its ends are not equally far from, and a `repeat` with a `count` below 2.
-- `TypeError`: an open curve passed as an outline to `extrude`, a fillet at either end of an open curve, a smooth fillet next to an arc, `smooth` on a curve without a fillet, and a curve passed to `repeat` that is already closed.
+- `RangeError`: coordinates or sizes that are not finite, a fillet larger than its corner allows (unless `fit` is set), a curve whose steps all lie on one point, an offset that collapses, an arc `through` three points in a line, an arc `around` a center its ends are not equally far from, and a `repeat` with a `count` below 2.
+- `TypeError`: an open curve passed as an outline to `extrude`, a fillet at either end of an open curve, a smooth fillet next to an arc, `smooth` on a curve without a fillet, a curve passed to `repeat` that is already closed, and an arrow along a closed curve.

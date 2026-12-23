@@ -21,13 +21,15 @@ export type FigureProps<T> = { theme?: Theme } & (
   | { drawing?: never; viewBox: ViewBox; label: string; attrs?: Attributes; children?: T }
 )
 export type PointProps = Style & { at: Point; radius?: number; open?: boolean }
-export type ArrowProps = Style & { from: Point; to: Point }
-export type GuideProps = ArrowProps & { dashed?: boolean }
+type Span = { from: Point; to: Point }
+export type ArrowProps = Style &
+  ((Span & { along?: never }) | { along: Curve; from?: never; to?: never })
+export type GuideProps = Style & Span & { dashed?: boolean }
 export type PathProps = Style & { d: string | Curve }
 export type HatchProps = PathProps & { pitch?: number; angle?: number }
 export type TextProps<T> = Style & { at: Point; children?: T }
 export type ScaleProps = Style & Scale
-export type DimensionProps = ArrowProps & { label: string; offset?: number }
+export type DimensionProps = Style & Span & { label: string; offset?: number }
 export type AngleProps = Style & {
   at: Point
   from: number
@@ -81,8 +83,10 @@ export function point({ at, ...rest }: PointProps): Mark {
 export function guide({ from, ...rest }: GuideProps): Mark {
   return marks.guide(from, rest)
 }
-export function arrow({ from, ...rest }: ArrowProps): Mark {
-  return marks.arrow(from, rest)
+export function arrow({ along, from, to, ...style }: ArrowProps): Mark {
+  if (!along) return marks.arrow(from, { to, ...style })
+  if (from || to) throw new TypeError("Pass an arrow a curve along, or from and to")
+  return marks.arrow(along, style)
 }
 export function path({ d, ...style }: PathProps): Mark {
   return marks.path(d, style)

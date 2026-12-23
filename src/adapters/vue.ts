@@ -17,6 +17,7 @@ import type { Theme } from "../theme.ts"
 import * as p from "./internal.ts"
 
 export { polar, projection, turn, type Point3 } from "../geometry.ts"
+export { width } from "../marks.ts"
 export type { Theme, Tone } from "../theme.ts"
 export type { Attributes, ViewBox } from "../svg.ts"
 export type Mark = import("../svg.ts").Mark
@@ -69,6 +70,7 @@ export const Arrow: FunctionalComponent<p.ArrowProps> = component<p.ArrowProps>(
   ...style,
   "from",
   "to",
+  "along",
 ])
 export const Path: FunctionalComponent<p.PathProps> = component<p.PathProps>(p.path, [
   ...style,

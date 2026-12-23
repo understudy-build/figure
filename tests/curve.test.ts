@@ -170,6 +170,13 @@ const cornersOf = (shape: Curve) =>
     .toSorted((a, b) => a[1]! - b[1]! || a[0]! - b[0]!)
 const inset6 = (steps: Step[], fillet: number) => offset(curve(steps, { fillet }), -6)
 
+const box = (width: number): Point[] => [
+  [0, 0],
+  [width, 0],
+  [width, 40],
+  [0, 40],
+]
+
 describe("curves", () => {
   it("draws arcs that pass through every sampled point", () => {
     const passed = cases(1, (next) => {
@@ -413,6 +420,140 @@ describe("curves", () => {
       [-50, 20],
     ])
     expect(() => offset(dumbbell, -5)).toThrow(RangeError)
+  })
+
+  it("leaves a curve whose fillets fit as it is, and shrinks the rest without breaking a tangent", () => {
+    let strict = 0,
+      shrunk = 0
+    const next = random(5)
+    for (let i = 0; i < 300; i++) {
+      const steps = outline(next).map((step): Step =>
+        "to" in step || next() < 0.7 ? step : { to: step, fillet: next() * 150 },
+      )
+      const fillet = 1 + next() * 80
+      const fitted = curve(steps, { fillet, fit: true })
+      try {
+        expect(fitted).toEqual(curve(steps, { fillet }))
+        strict++
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error
+        shrunk++
+      }
+      const pieces = read(fitted)
+      pieces.forEach((piece, k) => {
+        const [a, b] = [direction(piece, 1), direction(pieces[(k + 1) % pieces.length]!, 0)]
+        expect(a[0] * b[1] - a[1] * b[0]).toBeCloseTo(0, 4)
+        expect(a[0] * b[0] + a[1] * b[1]).toBeGreaterThan(0)
+      })
+    }
+    expect(strict).toBeGreaterThan(30)
+    expect(shrunk).toBeGreaterThan(100)
+  })
+
+  it("divides a side between the fillets that overrun it, by what each asks for", () => {
+    const radii = (shape: Curve) =>
+      read(shape).flatMap((piece) => (piece.kind === "arc" ? [piece.radius] : []))
+    for (const radius of radii(curve(box(20), { fillet: 12, fit: true })))
+      expect(radius).toBeCloseTo(10, 9)
+    // 15 and 5 on a side of 10 keep their ratio. The corners at the other end have room.
+    const mixed = radii(
+      curve([[0, 0], { to: [10, 0], fillet: 15 }, { to: [10, 40], fillet: 4 }, [0, 40]], {
+        fillet: 5,
+        fit: true,
+      }),
+    )
+    expect(mixed.map((radius) => Math.round(radius * 1e6) / 1e6)).toEqual([
+      6.666667, 4, 5, 3.333333,
+    ])
+    // Smooth fillets reach 1.528 radii along a side, so two of them fill 20 units at 6.54.
+    const smooth = curve(box(20), { fillet: 12, smooth: true, fit: true })
+    const largest = curve(box(20), { fillet: 10 / 1.528, smooth: true })
+    const outlineOf = read(largest)
+    for (const point of points(smooth)) expect(distance(point, outlineOf)).toBeLessThan(1e-6)
+  })
+
+  it("follows a side down to nothing without a jump", () => {
+    const shapes: Record<string, (side: number) => Curve> = {
+      lines: (side) =>
+        curve(
+          [
+            [0, 0],
+            [side, 0],
+            [side + 10, 40],
+            [0, 40],
+          ],
+          { fillet: 12, fit: true },
+        ),
+      smooth: (side) =>
+        curve(
+          [
+            [0, 0],
+            [side, 0],
+            [side + 10, 40],
+            [0, 40],
+          ],
+          { fillet: 12, smooth: true, fit: true },
+        ),
+      "a line and an arc": (side) =>
+        curve([[0, 0], [side, 0], { to: [side, 40], through: [side + 15, 20] }, [0, 40]], {
+          fillet: 12,
+          fit: true,
+        }),
+      "two arcs": (side) =>
+        curve(
+          [
+            { to: [0, 0], through: [side / 2, side / 3] },
+            { to: [side, 0], through: [side / 2, -side / 4] },
+          ],
+          { fillet: 4, fit: true },
+        ),
+      route: (side) =>
+        curve(
+          [
+            [0, 0],
+            [40, 0],
+            [40, side],
+            [90, side],
+          ],
+          { fillet: 12, open: true, fit: true },
+        ),
+    }
+    for (const [name, shape] of Object.entries(shapes)) {
+      let last = shape(40)
+      for (let side = 39.9; side > -0.05; side -= 0.1) {
+        // Two arcs go as one, so that shape ends before its last side does.
+        const least = name === "two arcs" ? 0.1 : 0
+        const now = shape(Math.max(least, Math.round(side * 10) / 10))
+        const before = read(last)
+        const moved = Math.max(...points(now).map((point) => distance(point, before)))
+        expect({ name, side, jumped: moved > 0.5 }).toEqual({ name, side, jumped: false })
+        last = now
+      }
+    }
+  })
+
+  it("keeps a corner sharp where no fillet fits", () => {
+    const back: Point[] = [
+      [0, 0],
+      [40, 0],
+      [10, 0],
+    ]
+    expect(() => curve(back, { fillet: 5, open: true })).toThrow(/^A fillet of 5 is larger/)
+    expect(points(curve(back, { fillet: 5, open: true, fit: true }))).toEqual(back)
+    // A side of no length leaves its neighbors to meet in one corner.
+    const route: Point[] = [
+      [0, 0],
+      [40, 0],
+      [40, 0],
+      [40, 30],
+    ]
+    expect(() => curve(route, { open: true })).toThrow(/^Two steps in a row end at 40 0/)
+    expect(points(curve(route, { fillet: 5, open: true, fit: true }))).toEqual(
+      route.toSpliced(2, 1),
+    )
+    expect(() => curve(route.slice(1, 3), { fillet: 5, fit: true })).toThrow(
+      new RangeError("A curve needs two steps that are apart"),
+    )
   })
 
   it("rejects a fillet larger than its corner, a collapsed offset and arcs that cannot be drawn", () => {

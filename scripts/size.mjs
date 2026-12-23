@@ -40,9 +40,10 @@ const bundle = async (file, names) => {
 await Promise.all(
   Object.entries({
     geometry: ["polar", "projection"],
+    arrow: ["drawing", "arrow", "toSvg"],
     dimension: ["drawing", "dimension", "toSvg"],
     core: null,
-    dom: ["toElement"],
+    dom: ["draw", "toElement", "toPoint"],
     space: null,
   }).map(async ([label, names]) => {
     const file = manifest.exports[label === "dom" || label === "space" ? "./" + label : "."].default
