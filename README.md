@@ -293,6 +293,8 @@ A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on e
 
 Pass `tone`, `stroke`, `strokeWidth`, `fill`, and `opacity` directly on primitives, as props on a component and as options on a core mark: `<Fig.Arrow from={a} to={b} tone="accent" strokeWidth={2} />` is `arrow(a, { to: b, tone: "accent", strokeWidth: 2 })`. For other SVG attributes, pass their SVG names in `attrs`, such as `attrs={{ "stroke-dasharray": "4 5" }}`.
 
+`attrs` on `Fig.Figure` or `drawing` goes on the root `<svg>`. The `label` is always written as its `aria-label`. Its `role` is `img`, which hides the parts of a drawing from assistive tech; pass `attrs={{ role: "group" }}` when a part can be focused or pressed.
+
 Figure validates inputs at render time:
 
 - `RangeError`: non-finite coordinates or numbers, non-positive lengths, radii, zooms, or viewBox dimensions, or non-integer/non-positive scale `steps` and `major`.

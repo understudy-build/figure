@@ -32,3 +32,14 @@ it("scopes nested overrides to their own figures without adding a DOM wrapper", 
   expect(sibling).not.toContain("--fig-ink:black")
   expect(tail).toBe("")
 })
+
+it("lets a composed figure with parts to press replace the image role", () => {
+  const html = renderToStaticMarkup(
+    <Fig.Figure label="Valve" viewBox={[0, 0, 48, 48]} attrs={{ role: "group" }}>
+      <g role="button" tabIndex={0} aria-label="Open" />
+    </Fig.Figure>,
+  )
+  expect(html).toContain('role="group"')
+  expect(html).not.toContain('role="img"')
+  expect(html).toContain('aria-label="Valve"')
+})

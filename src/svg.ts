@@ -78,6 +78,7 @@ export function group(children: readonly Mark[], attrs: Attributes = {}): Mark {
 
 export type ViewBox = readonly [x: number, y: number, width: number, height: number]
 
+/** The root is an image unless `attrs.role` says it holds parts to focus or press. */
 export function drawing(
   {
     viewBox,
@@ -111,7 +112,7 @@ export function drawing(
           .join(";"),
         xmlns: "http://www.w3.org/2000/svg",
         viewBox: viewBox.join(" "),
-        role: "img",
+        role: attrs?.["role"] ?? "img",
         "aria-label": label,
       },
       children,
