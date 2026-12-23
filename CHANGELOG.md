@@ -1,5 +1,21 @@
 # @understudy-build/figure
 
+## 0.8.0
+
+### Minor Changes
+
+- [#33](https://github.com/understudy-build/figure/pull/33) [`7c1629d`](https://github.com/understudy-build/figure/commit/7c1629d8fea9fa6cc864af0d5c6254f45de27253) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - Drag, press and focus parts of a drawing without a framework. `draw(mark, svg)` from `@understudy-build/figure/dom` draws into an `<svg>` of the page, and the same call updates it: a tag drawn again in the same place keeps its DOM node, so listeners, focus and pointer capture survive every frame. `toPoint(event, svg)` turns a pointer event into `viewBox` units, under letterboxing, CSS sizes and transforms. The new interaction guide covers both, along with handlers in each framework and wider hit areas.
+
+  `attrs.role` now replaces the `img` role of a drawing's root, which hid focusable parts from assistive tech. The label is still written as `aria-label`.
+
+  An attribute value that is neither a string nor a number throws a `TypeError`. A handler or a style object in `attrs` used to be written out as text. An attribute set to `undefined` is left out, where `toSvg` used to write `undefined`.
+
+- [#33](https://github.com/understudy-build/figure/pull/33) [`7c1629d`](https://github.com/understudy-build/figure/commit/7c1629d8fea9fa6cc864af0d5c6254f45de27253) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - Shrink fillets with their sides. `curve(steps, { fillet: 12, fit: true })` brings a fillet that needs more of a side than the side has down to what fits, where it throws a `RangeError` without `fit`. Radii follow the sides without a jump, so a routed edge or an animated box keeps drawing while its sides shrink to nothing. A curve whose fillets all fit is unchanged.
+
+  Put an arrowhead on a curve. `<Fig.Arrow along={curve} />` in React, Solid, Svelte and Vue, and `arrow(curve, style)` in the core, draw an open curve with a head at its end that leans into an arc as the heads of `angle` do.
+
+  Size a box around a label. `width(label, size)` returns the width `frame` and `check` give a label: 0.6 of its font size per character.
+
 ## 0.7.1
 
 ### Patch Changes
