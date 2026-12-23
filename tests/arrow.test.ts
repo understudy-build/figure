@@ -23,7 +23,7 @@ describe("an arrow along a curve", () => {
     for (const x of [60, 9])
       expect(
         data(
-          fig.arrowAlong(
+          fig.arrow(
             open([
               [0, 0],
               [x, 0],
@@ -38,7 +38,7 @@ describe("an arrow along a curve", () => {
     for (const to of [fig.turn / 3, -fig.turn / 3]) {
       const at = (angle: number) => fig.polar([0, 0], { angle, radius })
       const arc = open([at(0), { to: at(to), through: at(to / 2) }])
-      const mark = fig.arrowAlong(arc)
+      const mark = fig.arrow(arc)
       expect(data(mark).startsWith(data(fig.path(arc)))).toBe(true)
       const angle = fig.angle([0, 0], { from: 0, to, radius, label: "" })
       // An angle draws each wing on its own: M wing L tip, twice, last in its arc's path.
@@ -51,7 +51,7 @@ describe("an arrow along a curve", () => {
 
   it("points the way the curve ends when it ends in a line", () => {
     const { heading, tip, length } = head(
-      fig.arrowAlong(
+      fig.arrow(
         open(
           [
             [0, 0],
@@ -66,7 +66,7 @@ describe("an arrow along a curve", () => {
     expect(heading).toBeCloseTo(fig.turn / 4, 9)
     expect(length).toBeCloseTo(8, 9)
     const sharp = head(
-      fig.arrowAlong(
+      fig.arrow(
         open([
           [0, 0],
           [50, 0],
@@ -79,7 +79,7 @@ describe("an arrow along a curve", () => {
 
   it("takes a third of the curve, measured along its arcs, when that is short", () => {
     const arc = open([[4, 0], { to: [0, 4], around: [0, 0] }])
-    expect(head(fig.arrowAlong(arc)).length).toBeCloseTo((4 * fig.turn) / 4 / 3, 9)
+    expect(head(fig.arrow(arc)).length).toBeCloseTo((4 * fig.turn) / 4 / 3, 9)
   })
 
   it("turns its head without a jump while the last side of a route shrinks into the fillet", () => {
@@ -87,7 +87,7 @@ describe("an arrow along a curve", () => {
       { length: 141 },
       (_, i) =>
         head(
-          fig.arrowAlong(
+          fig.arrow(
             open(
               [
                 [0, 0],
@@ -105,7 +105,7 @@ describe("an arrow along a curve", () => {
   })
 
   it("is framed and checked by its arc and its head, not by the line between its ends", () => {
-    const marks = [fig.arrowAlong(open([[-40, 0], { to: [40, 0], through: [0, -40] }]))]
+    const marks = [fig.arrow(open([[-40, 0], { to: [40, 0], through: [0, -40] }]))]
     // The outer wing reaches 8 sin(0.45 - 0.1) past the arc on the right.
     expect(fig.frame(marks, { margin: 0 })).toEqual([-41, -41, 85, 42])
     const kinds = (at: fig.Point) =>
@@ -114,11 +114,26 @@ describe("an arrow along a curve", () => {
     expect(kinds([0, 0])).toEqual([])
   })
 
+  it("rejects a curve given an end, and a point given none", () => {
+    const route = open([
+      [0, 0],
+      [40, 0],
+    ])
+    // @ts-expect-error a curve brings its own end
+    expect(() => fig.arrow(route, { to: [80, 30] })).toThrow(
+      new TypeError("An arrow along a curve ends where the curve does"),
+    )
+    // @ts-expect-error a point needs another
+    expect(() => fig.arrow([0, 0])).toThrow(
+      new TypeError("An arrow from a point needs a point to reach"),
+    )
+  })
+
   it("rejects a curve without an end, and one without a length", () => {
-    expect(() => fig.arrowAlong(fig.circle(10))).toThrow(
+    expect(() => fig.arrow(fig.circle(10))).toThrow(
       new TypeError("An arrow needs an open curve: a closed one has no end"),
     )
-    expect(() => fig.arrowAlong({ start: [0, 0], segments: [] })).toThrow(
+    expect(() => fig.arrow({ start: [0, 0], segments: [] })).toThrow(
       new RangeError("arrow length must be finite and positive"),
     )
   })

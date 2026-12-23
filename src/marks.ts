@@ -75,21 +75,21 @@ export const fontSize = 13
 /** How long an arrowhead grows. An arrow under three times this takes a third of its length. */
 export const barb = 8
 
-export function arrow(from: Point, { to, ...style }: Style & { to: Point }): Mark {
-  return stroke(shaft(from, { to }), attributes(style))
-}
-
-/**
- * An open curve with an arrowhead at its end. Apart from arrow, which would otherwise carry curves
- * into the bundle of a drawing that has only straight ones.
- */
-export function arrowAlong(curve: Curve, style: Style = {}): Mark {
-  if (closes(curve)) throw new TypeError("An arrow needs an open curve: a closed one has no end")
-  const length = Math.min(barb, extent(curve) / 3)
+/** An arrow from a point to another, or along an open curve to its end. */
+export function arrow(from: Point, options: Style & { to: Point }): Mark
+export function arrow(along: Curve, style?: Style): Mark
+export function arrow(subject: Point | Curve, { to, ...style }: Style & { to?: Point } = {}): Mark {
+  if (!("segments" in subject)) {
+    if (!to) throw new TypeError("An arrow from a point needs a point to reach")
+    return stroke(shaft(subject, { to }), attributes(style))
+  }
+  if (to) throw new TypeError("An arrow along a curve ends where the curve does")
+  if (closes(subject)) throw new TypeError("An arrow needs an open curve: a closed one has no end")
+  const length = Math.min(barb, extent(subject) / 3)
   positive(length, "arrow length")
-  const tip = curve.segments.at(-1)!.to
-  const wings = head(tip, { length, heading: heading(curve, length) })
-  return stroke(commands(curve) + wings, attributes(style))
+  const tip = subject.segments.at(-1)!.to
+  const wings = head(tip, { length, heading: heading(subject, length) })
+  return stroke(commands(subject) + wings, attributes(style))
 }
 
 /**

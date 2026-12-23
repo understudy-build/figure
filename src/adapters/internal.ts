@@ -86,7 +86,7 @@ export function guide({ from, ...rest }: GuideProps): Mark {
 export function arrow({ along, from, to, ...style }: ArrowProps): Mark {
   if (!along) return marks.arrow(from, { to, ...style })
   if (from || to) throw new TypeError("Pass an arrow a curve along, or from and to")
-  return marks.arrowAlong(along, style)
+  return marks.arrow(along, style)
 }
 export function path({ d, ...style }: PathProps): Mark {
   return marks.path(d, style)

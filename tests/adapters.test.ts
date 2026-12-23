@@ -177,7 +177,7 @@ const data = (svg: string) => svg.match(/ d="[^"]*"/)![0]
 for (const [name, render] of Object.entries(arrows)) {
   it(name + " draws an arrow along a curve or between two points", async () => {
     const [along, between] = await Promise.all(render().map(async (html) => html))
-    expect(along).toContain(data(fig.toSvg(fig.arrowAlong(route))))
+    expect(along).toContain(data(fig.toSvg(fig.arrow(route))))
     expect(along).toContain("var(--fig-accent")
     expect(between).toContain(data(fig.toSvg(fig.arrow([0, 0], { to: [40, 0] }))))
   })

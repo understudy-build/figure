@@ -216,7 +216,7 @@ const svg = toSvg(ruler, { theme: paper })
 // <svg fill="none" color="#191918" … viewBox="0 0 560 130" role="img" aria-label="Delay of 48 ms">…</svg>
 ```
 
-The core entry point has no dependencies and touches no DOM, so it runs in Node, a worker or an edge function. It exports every primitive as a lower-case function with the component's props as its options (`Fig.Dimension` is `dimension`) and `drawing` in place of `Fig.Figure`. `Fig.Arrow along={curve}` is the one exception: its core mark is `arrowAlong(curve)`. A standalone file cannot read page CSS: pass a full preset and `toSvg` writes its colors, weights and fonts as plain values, which rasterizers such as resvg and `sharp` draw as a browser does.
+The core entry point has no dependencies and touches no DOM, so it runs in Node, a worker or an edge function. It exports every primitive as a lower-case function with the component's props as its options (`Fig.Dimension` is `dimension`) and `drawing` in place of `Fig.Figure`. A standalone file cannot read page CSS: pass a full preset and `toSvg` writes its colors, weights and fonts as plain values, which rasterizers such as resvg and `sharp` draw as a browser does.
 
 `drawing` returns a `Mark`, and the same mark goes to `draw` from `@understudy-build/figure/dom` to show and update it in a page, or to `<Fig.Figure drawing={ruler} />` to render it in an app. See the [framework and core guide](docs/frameworks.md).
 
@@ -285,7 +285,7 @@ A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on e
 | A shape of lines and arcs                | [`curve`](docs/curves.md), `circle`, then `Fig.Path`                                 |
 | A region lined like a section            | `Fig.Hatch`                                                                          |
 
-- `Fig.Arrow` takes `from` and `to`, or `along` with an open curve, never both. The core marks are `arrow(from, { to })` and `arrowAlong(curve)`.
+- `Fig.Arrow` takes `from` and `to`, or `along` with an open curve, never both. The core mark is `arrow(from, { to })` or `arrow(curve)`.
 - `Fig.Scale` draws `steps + 1` ticks for `kind="linear"` (including both endpoints) and `steps` ticks for `kind="radial"` (closing at tick 0). Defaults: `major` `5`, `majorLength` `14`, `minorLength` `5`.
 - `Fig.polar(center, { angle, radius, aspect })` measures `angle` clockwise in radians from the positive x-axis (`Fig.turn / 4` is a quarter turn); `aspect` scales the vertical radius (default `1`).
 - `Fig.Hatch` draws parallel strokes inside path data or a [curve](docs/curves.md). Set `pitch` for spacing (default 5) and `angle` for direction in clockwise radians (default −π/4). Nested outlines leave holes. Adjacent regions with the same pitch and angle share their rows. The core mark is `hatch(outline, { pitch, angle })`.
