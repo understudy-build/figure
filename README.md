@@ -302,7 +302,7 @@ Figure validates inputs at render time:
 - `RangeError`: non-finite coordinates or numbers, non-positive lengths, radii, zooms, or viewBox dimensions, or non-integer/non-positive scale `steps` and `major`.
 - `RangeError` from `hatch` for a nonpositive or nonfinite pitch, a nonfinite angle, or an outline spanning over a million rows or exceeding safe integer row indices.
 - `RangeError` from `frame`: marks that draw no shape or label, or a negative `margin`.
-- `TypeError`: an option a core mark does not take, such as `"stroke-width"` outside `attrs`, invalid SVG tag or attribute names, an attribute value that is neither a string nor a number (such as an [event handler](docs/interaction.md) or a style object), malformed `Detail` IDs, or passing `drawing` alongside `viewBox`, `label`, `attrs`, or children on `Figure`.
+- `TypeError`: an option a core mark does not take, such as `"stroke-width"` outside `attrs`, invalid SVG tag or attribute names, an attribute value that is neither a string nor a number (such as an [event handler](docs/interaction.md) or a style object; an attribute set to `undefined` is left out), malformed `Detail` IDs, or passing `drawing` alongside `viewBox`, `label`, `attrs`, or children on `Figure`.
 
 Pass untrusted user input only as labels or text content. `toSvg` escapes text and quoted attribute values, not arbitrary SVG semantics; keep tag names, attribute names, and path data under application control and cap user-supplied `steps`.
 

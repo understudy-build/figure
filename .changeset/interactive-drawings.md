@@ -6,4 +6,4 @@ Drag, press and focus parts of a drawing without a framework. `draw(mark, svg)` 
 
 `attrs.role` now replaces the `img` role of a drawing's root, which hid focusable parts from assistive tech. The label is still written as `aria-label`.
 
-An attribute value that is neither a string nor a number throws a `TypeError`. A handler or a style object in `attrs` used to be written out as text.
+An attribute value that is neither a string nor a number throws a `TypeError`. A handler or a style object in `attrs` used to be written out as text. An attribute set to `undefined` is left out, where `toSvg` used to write `undefined`.

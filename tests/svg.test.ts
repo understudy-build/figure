@@ -46,9 +46,14 @@ it("rejects attribute values that SVG would only show as text", () => {
   expect(() => root({ style: { color: "red" } })).toThrow(TypeError)
   expect(() => fig.toSvg(fig.group([], { x: Number.NaN }))).toThrow(RangeError)
 })
-it("treats an undefined tone as no tone", () => {
-  // @ts-expect-error Allowed without exactOptionalPropertyTypes.
-  expect(fig.toSvg(fig.group([], { tone: undefined }))).toBe("<g></g>")
+it("leaves out an attribute set to undefined, even one a mark sets by default", () => {
+  const dashed = false
+  // @ts-expect-error The types ask for a spread, but JavaScript and JSX pass undefined.
+  const group = fig.group([], { tone: undefined, "stroke-dasharray": dashed ? "4 5" : undefined })
+  expect(fig.toSvg(group)).toBe("<g></g>")
+  // @ts-expect-error As above.
+  const guide = fig.guide([0, 0], { to: [9, 0], attrs: { opacity: undefined } })
+  expect(fig.toSvg(guide)).toBe('<line x1="0" y1="0" x2="9" y2="0"></line>')
 })
 it("uses radians and configurable screen axes", () => {
   const [x, y] = fig.polar([3, 5], { angle: fig.turn / 4, radius: 10, aspect: 0.4 })

@@ -67,13 +67,18 @@ export function element(
 ): Mark {
   return (render) => {
     if (!name.test(tag)) throw new TypeError("Invalid SVG tag name")
-    const painted = "tone" in attrs ? paint(attrs) : attrs
-    for (const [key, value] of Object.entries(painted)) {
+    const painted = attrs.tone ? paint(attrs) : attrs
+    // The types rule out undefined, but JavaScript and JSX pass it for an attribute to leave out.
+    let gaps = false
+    for (const [key, value] of Object.entries<unknown>(painted)) {
       if (!name.test(key)) throw new TypeError("Invalid SVG attribute name")
-      writable(key, value)
+      if (value === undefined) gaps = true
+      else writable(key, value)
     }
     return render(tag, {
-      attrs: painted,
+      attrs: gaps
+        ? Object.fromEntries(Object.entries(painted).filter(([, value]) => value !== undefined))
+        : painted,
       children: typeof children === "string" ? children : children.map((child) => child(render)),
     })
   }
