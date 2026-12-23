@@ -48,6 +48,7 @@ const spin = ([x, y]: Point, angle: number): Point => {
   return [x * c - y * s, x * s + y * c]
 }
 const between = (a: Point, b: Point) => Math.atan2(cross(a, b), dot(a, b))
+const same = (a: Point, b: Point) => a[0] === b[0] && a[1] === b[1]
 // Below this a bulge bends the middle of its chord by less than a billionth of its length.
 const straight = (bulge: number) => Math.abs(bulge) < 1e-9
 const finite = (point: Point, name: string) => {
@@ -63,6 +64,12 @@ function circleOf({ from, to, bulge }: Piece): { center: Point; radius: number; 
     radius: (Math.hypot(hx, hy) * (1 + bulge * bulge)) / (2 * Math.abs(bulge)),
     sweep: 4 * Math.atan(bulge),
   }
+}
+
+function lengthOf(piece: Piece): number {
+  if (straight(piece.bulge)) return size(minus(piece.to, piece.from))
+  const { radius, sweep } = circleOf(piece)
+  return radius * Math.abs(sweep)
 }
 
 function tangent(piece: Piece, end: 0 | 1): Point {
@@ -216,66 +223,139 @@ const large = (radius: number, corner: Point) =>
 const reach = 1.528,
   pull = 0.18
 
+/** The pieces that round the corner from a to b, or undefined where no such arc touches both. */
+function round(
+  a: Piece,
+  b: Piece,
+  { radius, smooth }: { radius: number; smooth: boolean },
+): Piece[] | undefined {
+  const angle = turnAt(a, b)
+  if (Math.PI - Math.abs(angle) < 1e-9) return undefined
+  if (smooth) {
+    if (!straight(a.bulge) || !straight(b.bulge))
+      throw new TypeError("A smooth fillet joins two lines")
+    const into = tangent(a, 1),
+      out = tangent(b, 0)
+    const run = reach * radius * Math.tan(Math.abs(angle) / 2)
+    return ease(
+      [
+        plus(a.to, into, -run),
+        plus(a.to, into, -pull * run),
+        plus(a.to, out, pull * run),
+        plus(a.to, out, run),
+      ],
+      radius * 1e-3,
+    )
+  }
+  // The center keeps the radius from both neighbors, on the inside of the turn.
+  const inside = -Math.sign(angle) * radius
+  if (!survives(a, inside) || !survives(b, inside)) return undefined
+  const center = nearest(meet(track(shift(a, inside)), track(shift(b, inside))), a.to)
+  if (!center) return undefined
+  const foot = (piece: Piece): Point => {
+    const s = track(piece)
+    if ("along" in s) return plus(s.at, s.along, dot(minus(center, s.at), s.along))
+    return plus(s.center, unit(minus(center, s.center)), s.radius)
+  }
+  const from = foot(a),
+    to = foot(b)
+  // The largest fillet two sides hold is a half turn, whose two ways round only the corner tells
+  // apart.
+  const sweep = Math.sign(angle) * Math.abs(between(minus(from, center), minus(to, center)))
+  return [{ from, to, bulge: Math.tan(sweep / 4) }]
+}
+
+const bare = (radius: number, a: Piece, b: Piece) => !radius || Math.abs(turnAt(a, b)) < 1e-9
+
+type Fillets = { readonly radii: readonly number[]; readonly smooth: boolean }
+
 function fillets(
   list: readonly Piece[],
-  { radii, smooth }: { radii: readonly number[]; smooth: boolean },
+  { radii, smooth, fit }: Fillets & { readonly fit: boolean },
 ): Piece[] {
   const starts: End[] = list.map(({ from }) => ({ point: from, u: 0 }))
   const ends: End[] = list.map(({ to }) => ({ point: to, u: 1 }))
   const corners: Piece[][] = []
-  radii.forEach((radius, i) => {
+  const fitted = fit ? shrink(list, { radii, smooth }) : radii
+  fitted.forEach((radius, i) => {
     const a = list[i]!,
       b = list[(i + 1) % list.length]!
-    const angle = turnAt(a, b)
-    if (!radius || Math.abs(angle) < 1e-9) return
-    if (Math.PI - Math.abs(angle) < 1e-9) throw large(radius, a.to)
-    let corner: Piece[]
-    if (smooth) {
-      if (!straight(a.bulge) || !straight(b.bulge))
-        throw new TypeError("A smooth fillet joins two lines")
-      const into = tangent(a, 1),
-        out = tangent(b, 0)
-      const run = reach * radius * Math.tan(Math.abs(angle) / 2)
-      corner = ease(
-        [
-          plus(a.to, into, -run),
-          plus(a.to, into, -pull * run),
-          plus(a.to, out, pull * run),
-          plus(a.to, out, run),
-        ],
-        radius * 1e-3,
-      )
-    } else {
-      // The center keeps the radius from both neighbors, on the inside of the turn.
-      let center: Point | undefined
-      try {
-        const inside = -Math.sign(angle) * radius
-        center = nearest(meet(track(shift(a, inside)), track(shift(b, inside))), a.to)
-      } catch {
-        throw large(radius, a.to)
-      }
-      if (!center) throw large(radius, a.to)
-      const foot = (piece: Piece): Point => {
-        const s = track(piece)
-        if ("along" in s) return plus(s.at, s.along, dot(minus(center, s.at), s.along))
-        return plus(s.center, unit(minus(center, s.center)), s.radius)
-      }
-      const from = foot(a),
-        to = foot(b)
-      corner = [{ from, to, bulge: Math.tan(between(minus(from, center), minus(to, center)) / 4) }]
-    }
+    if (bare(radius, a, b)) return
+    const corner = round(a, b, { radius, smooth })
+    if (!corner) throw large(radius, a.to)
     const from = corner[0]!.from,
       to = corner.at(-1)!.to
     ends[i] = { point: from, u: along(a, from) }
     starts[(i + 1) % list.length] = { point: to, u: along(b, to) }
-    if (ends[i].u > 1 + 1e-9 || starts[(i + 1) % list.length]!.u < -1e-9) throw large(radius, a.to)
+    if (!fit && (ends[i].u > 1 + 1e-9 || starts[(i + 1) % list.length]!.u < -1e-9))
+      throw large(radius, a.to)
     corners[i] = corner
   })
   return trim(list, {
     starts,
-    ends,
+    // Fitted fillets can use up a side to the last digit, and rounding must not read as an overrun.
+    ends: fit ? ends.map(({ point, u }, i) => ({ point, u: Math.max(u, starts[i]!.u) })) : ends,
     corners,
     error: (piece) => large(Math.max(...radii), piece.from),
+  })
+}
+
+/** How much of the sides before and after a corner its fillet replaces, as parts of each. */
+type Shares = readonly [before: number, after: number]
+
+/**
+ * The radii, with each one that overruns a side brought down to what fits. A corner first keeps to
+ * the length of its own two sides. Two corners that still overrun the side between them divide it
+ * in proportion to what each takes. Both steps follow the sides without a jump.
+ */
+function shrink(list: readonly Piece[], { radii, smooth }: Fillets): number[] {
+  const count = list.length
+  const sides = (i: number): [Piece, Piece] => [list[i]!, list[(i + 1) % count]!]
+  const shares = (i: number, radius: number): Shares | undefined => {
+    const [a, b] = sides(i)
+    if (bare(radius, a, b)) return [0, 0]
+    if (straight(a.bulge) && straight(b.bulge)) {
+      const run = (smooth ? reach : 1) * radius * Math.tan(Math.abs(turnAt(a, b)) / 2)
+      return [run / lengthOf(a), run / lengthOf(b)]
+    }
+    const corner = round(a, b, { radius, smooth })
+    return corner && [1 - along(a, corner[0]!.from), along(b, corner.at(-1)!.to)]
+  }
+  /** The largest radius up to this one that keeps to its room. A larger one always takes more. */
+  const largest = (i: number, { radius, room }: { radius: number; room: Shares }): number => {
+    const [a, b] = sides(i)
+    if (bare(radius, a, b)) return radius
+    // Beside the longer side, a fillet this small cannot be told from a sharp corner, and stays one.
+    const least = 1e-9 * Math.max(lengthOf(a), lengthOf(b))
+    let low = 0,
+      high = radius
+    if (straight(a.bulge) && straight(b.bulge)) {
+      const [before, after] = shares(i, 1)!
+      low = Math.min(radius, room[0] / before, room[1] / after)
+    } else {
+      const fits = (tried: number) =>
+        shares(i, tried)?.every((share, side) => share <= room[side]!) ?? false
+      if (fits(radius)) return radius
+      while (high > least) {
+        const middle = (low + high) / 2
+        if (middle <= low || middle >= high) break
+        if (fits(middle)) low = middle
+        else high = middle
+      }
+    }
+    return low < radius && low < least ? 0 : low
+  }
+  const alone = radii.map((radius, i) => largest(i, { radius, room: [1 + 1e-9, 1 + 1e-9] }))
+  const taken = alone.map((radius, i) => shares(i, radius)!)
+  const scales = list.map((_, i) => {
+    const total = (taken[i]?.[0] ?? 0) + (taken[(i + count - 1) % count]?.[1] ?? 0)
+    return total > 1 + 1e-9 ? 1 / total : 1
+  })
+  return alone.map((radius, i) => {
+    const before = scales[i]!,
+      after = scales[(i + 1) % count]!
+    if (before === 1 && after === 1) return radius
+    return largest(i, { radius, room: [taken[i]![0] * before, taken[i]![1] * after] })
   })
 }
 
@@ -369,7 +449,8 @@ function bend(from: Point, step: Step): number {
  * Lay lines and arcs end to end. A step is a point to draw a line to, `{ to, through }` for the arc
  * through a third point, `{ to, around }` for the shorter arc about a center, or `{ to, fillet }`
  * to round that one corner. `fillet` rounds every other corner, and `smooth` eases each fillet
- * into its sides as a squircle does. The curve closes back to its first step unless `open` is set,
+ * into its sides as a squircle does. A fillet too large for its corner is an error, unless `fit`
+ * shrinks it to what the sides leave. The curve closes back to its first step unless `open` is set,
  * and the first step then describes that closing line or arc.
  */
 export function curve(
@@ -377,8 +458,9 @@ export function curve(
   {
     fillet = 0,
     smooth = false,
+    fit = false,
     open = false,
-  }: { fillet?: number; smooth?: boolean; open?: boolean } = {},
+  }: { fillet?: number; smooth?: boolean; fit?: boolean; open?: boolean } = {},
 ): Curve {
   if (!Number.isFinite(fillet) || fillet < 0)
     throw new RangeError("fillet must be finite and not negative")
@@ -402,7 +484,7 @@ export function curve(
   const list = (open ? steps.slice(1) : [...steps.slice(1), steps[0]!]).map((step, i): Piece => {
     const from = ends[i]!,
       to = ends[(i + 1) % ends.length]!
-    if (from[0] === to[0] && from[1] === to[1])
+    if (!fit && same(from, to))
       throw new RangeError(
         `Two steps in a row end at ${coordinates(to)}. A closed curve returns to its start by itself`,
       )
@@ -412,7 +494,17 @@ export function curve(
   // has no corner after its last piece.
   const radii = list.map((_, i) => given[(i + 1) % steps.length]!).slice(0, open ? -1 : undefined)
   if (smooth && !radii.some(Boolean)) throw new TypeError("smooth shapes fillets: give a fillet")
-  return join(fillets(list, { radii, smooth }), !open)
+  // A side that shrank to nothing is only reached with fit. It leaves no room for the fillets at its
+  // ends, so its neighbors meet in a sharp corner.
+  const drawn = list.flatMap((piece, i) => {
+    if (same(piece.from, piece.to)) return []
+    const next = list[i + 1] ?? list[0]!
+    return [{ piece, radius: same(next.from, next.to) ? 0 : (radii[i] ?? 0) }]
+  })
+  if (!drawn.length) throw new RangeError("A curve needs two steps that are apart")
+  const kept = drawn.map(({ piece }) => piece)
+  const corners = drawn.map(({ radius }) => radius).slice(0, open ? -1 : undefined)
+  return join(fillets(kept, { radii: corners, smooth, fit }), !open)
 }
 
 export function circle(radius: number, { at = [0, 0] }: { at?: Point } = {}): Curve {
