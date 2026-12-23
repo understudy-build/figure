@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { useGlobals, useMemo } from "storybook/preview-api"
 
+import { plant } from "../examples/Drag"
 import { valve } from "../examples/Valve"
 
 export default { title: "Interaction" } satisfies Meta
@@ -37,6 +38,10 @@ function example(
   }
 }
 
+export const Drag = example(
+  { title: "Lay out a pipe", caption: "Drag the pump, the filter or the tank. The pipe follows." },
+  plant,
+)
 export const Press = example(
   { title: "Open a valve", caption: "Click the valve, or focus it and press Space." },
   valve,

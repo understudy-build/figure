@@ -159,3 +159,54 @@ test("a mark that cannot be drawn leaves the svg as it was", async ({ page }) =>
   })
   expect(result).toEqual({ errors: ["RangeError", "TypeError"], unchanged: true })
 })
+
+test("a pointer lands on the drawing's own units under letterboxing and transforms", async ({
+  page,
+}) => {
+  // 200 by 100 units in a square of 400: scale 2, with an empty band of 100 above and below.
+  await open(
+    page,
+    `<svg viewBox="0 0 200 100" width="400" height="400" style="display:block"></svg>
+     <svg viewBox="-50 -50 200 100" preserveAspectRatio="xMinYMin slice" width="400" height="400"></svg>
+     <div style="transform:translate(40px,20px) rotate(30deg) scale(.5)">
+       <svg viewBox="0 0 200 100" width="400" height="400"><circle cx="150" cy="30" r="5" /></svg>
+     </div>`,
+  )
+  const points = await page.evaluate(() => {
+    const [boxed, cut, turned] = [...document.querySelectorAll("svg")] as const
+    if (!boxed || !cut || !turned) throw new Error("Missing svg")
+    const corner = cut.getBoundingClientRect()
+    const spot = document.querySelector("circle")!.getBoundingClientRect()
+    return [
+      fig.toPoint(new PointerEvent("pointermove", { clientX: 300, clientY: 160 }), boxed),
+      fig.toPoint({ clientX: corner.x + 40, clientY: corner.y + 80 }, cut),
+      fig.toPoint({ clientX: spot.x + spot.width / 2, clientY: spot.y + spot.height / 2 }, turned),
+    ] as const
+  })
+  expect(points[0][0]).toBeCloseTo(150)
+  expect(points[0][1]).toBeCloseTo(30)
+  expect(points[1][0]).toBeCloseTo(-40)
+  expect(points[1][1]).toBeCloseTo(-30)
+  expect(points[2][0]).toBeCloseTo(150, 1)
+  expect(points[2][1]).toBeCloseTo(30, 1)
+})
+
+test("an svg that does not show has no point under the pointer", async ({ page }) => {
+  await open(
+    page,
+    `<svg viewBox="0 0 9 9" style="display:none"></svg>
+     <svg viewBox="0 0 9 9" width="0" height="0"></svg>`,
+  )
+  const errors = await page.evaluate(() => {
+    const detached = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+    detached.setAttribute("viewBox", "0 0 9 9")
+    return [...document.querySelectorAll("svg"), detached].map((svg) => {
+      try {
+        return fig.toPoint({ clientX: 1, clientY: 1 }, svg).join(" ")
+      } catch (error) {
+        return error instanceof Error ? error.message : "unknown"
+      }
+    })
+  })
+  expect(errors).toEqual(Array(3).fill("Expected an <svg> that shows on the page"))
+})
