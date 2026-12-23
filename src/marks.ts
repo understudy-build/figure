@@ -62,7 +62,10 @@ export function text(
   })
 }
 
-/** Nothing measures text, so a label counts as wide as a monospace font would set it. */
+/**
+ * The width `frame` and `check` give a label. Nothing measures text, so it counts as wide as a
+ * monospace font would set it, at 0.6 of its font size per character.
+ */
 export function width(label: string, size: number = fontSize): number {
   return 0.6 * size * label.length
 }

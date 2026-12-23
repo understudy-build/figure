@@ -237,7 +237,7 @@ const ruler = drawing({ viewBox: frame(marks), label: "Delay of 48 ms" }, marks)
 `frame` measures the marks and returns the `viewBox` that holds them, on whole units, with a `margin` of 16 around them: `frame(marks, { margin: 40 })` leaves more. Nothing is cut off and no extent is guessed.
 
 - A line counts with its stroke width, and a clipped group such as `detail` counts as its lens.
-- A label counts as a box 0.6 of its font size wide per character. That is exact for a monospace font and a little wide for most others.
+- A label counts as a box 0.6 of its font size wide per character. That is exact for a monospace font and a little wide for most others. `width("48 ms")` returns that number at the default size of 13, and `width("48 ms", 20)` at 20: use it to size a box around a label, and `check` agrees with the box. The framework entries export it too, as `Fig.width`.
 - A [3D view](docs/space.md#set-up-the-camera) is a mark too, so its camera can keep the default `origin`.
 - An animated drawing needs one frame for all its moments: [pass the marks of several together](docs/animation.md#hold-the-frame-still).
 

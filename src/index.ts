@@ -22,7 +22,7 @@ export {
   type Segment,
   type Step,
 } from "./curve.ts"
-export { point, guide, arrow, arrowAlong, path, text } from "./marks.ts"
+export { point, guide, arrow, arrowAlong, path, text, width } from "./marks.ts"
 export { dimension, angle, leader, detail } from "./annotation.ts"
 export { scale, type Scale } from "./scale.ts"
 export { hatch } from "./hatch.ts"

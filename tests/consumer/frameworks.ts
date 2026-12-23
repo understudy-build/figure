@@ -66,3 +66,4 @@ createElement(Fig.Arrow, { along, from: at, to: [40, 30] })
 Solid.Arrow({ along, to: [40, 30] })
 // @ts-expect-error a guide is always straight
 createElement(Fig.Guide, { along })
+export const widths: number[] = [Fig, Solid, Svelte, Vue].map(({ width }) => width("30 mm"))
