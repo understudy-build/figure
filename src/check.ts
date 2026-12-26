@@ -68,7 +68,8 @@ function meets(box: readonly Point[], other: readonly Point[]): boolean {
 /**
  * List the labels of a drawing that cannot be read whole: one that reaches past the viewBox, one a
  * line runs through, and two that share space. A label is a box judged from its font size and
- * length, exact for a monospace font. Marks under a clip path are left out. An empty list is a pass.
+ * length, inset one unit on each side. Tests use stroke centerlines, including guides and hatching,
+ * regardless of opacity. Marks under a clip path or with display="none" are left out.
  */
 export function check(marks: readonly Mark[], { viewBox }: { viewBox?: ViewBox } = {}): Problem[] {
   const labels: { text: string; box: Point[]; at: Point; extent: Extent }[] = []

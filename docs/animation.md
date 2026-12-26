@@ -60,6 +60,26 @@ export function exploded(progress: number) {
 
 Animate one `progress` from 0 to 1 and derive every moving value from it. `transform` stays at 0 before a step starts and at 1 after it ends, so steps can follow each other or overlap without a timeline object, and seeking to any `progress` gives the right frame.
 
+## Grow a dimension
+
+Skip the dimension at zero length. While the span grows, pass an empty label to draw the guides and arrows alone. Reserve 20 units beyond the estimated label width for two eight-unit arrowheads and two units of clearance on each side.
+
+```ts
+import { dimension, width } from "@understudy-build/figure"
+
+const minimum = width("50 mm") + 20
+
+export function travel(progress: number) {
+  const span = 200 * progress
+  if (span === 0) return []
+
+  const label = Math.round(span / 4) + " mm"
+  return [dimension([0, 0], { to: [span, 0], label: span >= minimum ? label : "" })]
+}
+```
+
+Use the widest expected label for the threshold so the text appears once, even when the number gains a digit. For a different font size, pass the same size to `width(label, size)` and the dimension’s `attrs["font-size"]`.
+
 ## Draw a line on
 
 ```tsx

@@ -53,7 +53,13 @@ export default function App() {
 }
 ```
 
-For a left-to-right span, a negative `offset` places the dimension above the line and a positive `offset` places it below (default `24`). Labels stay upright if `from` and `to` are reversed. [Full waveform example](examples/React.tsx).
+Positive `offset` (default `24`) places the dimension 90° clockwise from the direction of the span. For a span running right, that means below. For a span running up, it means to the right. Negate the offset to switch sides. Vertical labels follow the span. Other labels read left to right. [Full waveform example](examples/React.tsx).
+
+A dimension leaves two units on each side of the label when space permits. On short spans the arrows keep a head’s length of shaft at each end, so the lines can cross the text. [Show the label when it fits](docs/animation.md#grow-a-dimension).
+
+Set `attrs={{ "font-size": 26 }}` directly on `Fig.Dimension` or `Fig.Angle` to size the gap for larger text. Figure computes the gap before it sees the surrounding group or theme, so inherited sizes leave the default gap for 13-unit text.
+
+![At size 26 the line shows between words when the group sets the size. Setting it on the dimension clears the label.](docs/images/clearance.svg)
 
 ## Magnify a detail
 
@@ -269,7 +275,9 @@ check(marks, { viewBox: [0, 0, 420, 200] })
 | `crossed` | Has a stroked line running through it, such as a span tighter than its label |
 | `overlap` | Shares space with a later label, named in `other`                            |
 
-A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on each side so a line may touch it. Marks under a clip path are left out. `check` only reports: Figure never moves a label for you, since one that dodged its neighbors would jump from frame to frame in an animation.
+A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on each side so a line may touch it. `check` tests stroke centerlines, including guides and hatching, even at zero opacity. It skips marks under a clip path or with `display="none"`. Omit a hidden mark from the list if it should take no space.
+
+A pass can still look crowded. Inspect thick strokes, arrowheads and the actual font at the intended display size. Figure leaves label placement to you so labels stay put during animation.
 
 ## Primitives and geometry
 
@@ -286,7 +294,8 @@ A label is the same box [`frame`](#frame-a-drawing) measures, less one unit on e
 | A region lined like a section            | `Fig.Hatch`                                                                          |
 
 - `Fig.Arrow` takes `from` and `to`, or `along` with an open curve, never both. The core mark is `arrow(from, { to })` or `arrow(curve)`.
-- `Fig.Scale` draws `steps + 1` ticks for `kind="linear"` (including both endpoints) and `steps` ticks for `kind="radial"` (closing at tick 0). Defaults: `major` `5`, `majorLength` `14`, `minorLength` `5`.
+- A linear `Fig.Scale` starts at `from` and runs `length` units to the right, with `steps + 1` ticks pointing down. To run down from `[40, 20]` with ticks pointing left, pass `from={[40, 20]}` and `attrs={{ transform: "rotate(90 40 20)" }}`. SVG rotations use degrees.
+- A radial `Fig.Scale` draws `steps` ticks, closing at tick 0. Both scales default to `major` 5, `majorLength` 14 and `minorLength` 5.
 - `Fig.polar(center, { angle, radius, aspect })` measures `angle` clockwise in radians from the positive x-axis (`Fig.turn / 4` is a quarter turn); `aspect` scales the vertical radius (default `1`).
 - `Fig.Hatch` draws parallel strokes inside path data or a [curve](docs/curves.md). Set `pitch` for spacing (default 5) and `angle` for direction in clockwise radians (default −π/4). Nested outlines leave holes. Adjacent regions with the same pitch and angle share their rows. The core mark is `hatch(outline, { pitch, angle })`.
 - `Fig.projection({ origin, x, y, z })` returns a 3D-to-2D parallel projection defaulting to an isometric view at `[0, 0]`. See [projection stories](stories/Primitives.stories.ts) and [examples](stories/Examples.stories.ts).

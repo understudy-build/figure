@@ -250,10 +250,10 @@ export function outlines(d: string): Piece[][] {
 }
 
 /** Font size in units, from a number or the last length in a CSS value. */
-export function size(value: string | number): number {
+export function size(value: string | number = fontSize): number {
   if (typeof value === "number") return value
   const found = /(\d*\.?\d+)(?:px)?[\s)]*$/.exec(value)
-  return found ? Number(found[1]) : 13
+  return found ? Number(found[1]) : fontSize
 }
 
 /** What a mark inherits from the groups around it. */
