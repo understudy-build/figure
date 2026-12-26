@@ -1,5 +1,11 @@
 # @understudy-build/figure
 
+## 0.8.1
+
+### Patch Changes
+
+- [#35](https://github.com/understudy-build/figure/pull/35) [`75da22c`](https://github.com/understudy-build/figure/commit/75da22c837bb61d73c61cff424aced56a042b801) Thanks [@nicolastoulemont](https://github.com/nicolastoulemont)! - `dimension` and `angle` now leave room for the font size set directly on the mark through `attrs["font-size"]`. Previously, the line or arc could cross a larger label even when the span had enough room.
+
 ## 0.8.0
 
 ### Minor Changes
