@@ -1,11 +1,16 @@
 import { coordinates, polar, positive, turn, type Point } from "./geometry.ts"
-import { barb, fontSize, guide, shaft, stroke, point, text, width } from "./marks.ts"
+import { barb, guide, shaft, stroke, point, text, width } from "./marks.ts"
+import { size } from "./outline.ts"
 import { attributes, element, group, type Mark, type Style } from "./svg.ts"
 
 /** How far a line stops from the label it would otherwise run under. */
 const clear = 2
 
-/** Offset is signed along the local normal. Labels stay upright on reversed spans. */
+/**
+ * Positive offset points 90° clockwise from the span, to the right for an upward span.
+ * Vertical labels read from start to end. Pass an empty label to keep just the lines and heads.
+ * Set font-size on the dimension itself to size the gap around the label.
+ */
 export function dimension(
   from: Point,
   { to, label, offset = 24, ...style }: Style & { to: Point; label: string; offset?: number },
@@ -19,7 +24,7 @@ export function dimension(
   const overhang = offset + Math.sign(offset) * 5
   // The line stops short of the label, since a halo covers letters but not the space between
   // words.
-  const after = width(label) / 2 + clear
+  const after = width(label, size(style.attrs?.["font-size"])) / 2 + clear
   return group(
     [
       guide([0, 0], { to: [0, overhang] }),
@@ -43,7 +48,10 @@ export function dimension(
   )
 }
 
-/** Measure from one direction to another, in radians. Positive sweeps run clockwise on screen. */
+/**
+ * Measure a sweep in radians, positive clockwise on screen.
+ * Set font-size on the angle itself to size the gap in the arc.
+ */
 export function angle(
   center: Point,
   {
@@ -74,10 +82,11 @@ export function angle(
       .join("")
   const side = Math.sign(sweep)
   const middle = from + sweep / 2
+  const fontSize = size(style.attrs?.["font-size"])
   // The arc stops short of the label too. The label lies level, so how much of the arc it covers
   // depends on which way the arc runs there.
   const reach = Math.min(
-    (width(label) / 2 + clear) / Math.abs(Math.sin(middle)),
+    (width(label, fontSize) / 2 + clear) / Math.abs(Math.sin(middle)),
     (fontSize / 2 + clear) / Math.abs(Math.cos(middle)),
   )
   const gap = Math.max(0, Math.min(reach, (Math.abs(sweep) * radius) / 2 - head)) / radius

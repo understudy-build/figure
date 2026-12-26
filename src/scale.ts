@@ -12,7 +12,10 @@ export type Scale = Style & {
     | { kind: "radial"; center: Point; radius: number; aspect?: number }
   )
 
-/** A linear scale has both endpoints. A dial closes at its first tick. */
+/**
+ * A linear scale runs right from its first tick to its last, with ticks pointing down.
+ * Rotate it with attrs.transform (SVG degrees). A dial closes at its first tick.
+ */
 export function scale(options: Scale): Mark {
   const { steps, major = 5, minorLength = 5, majorLength = 14 } = options
   if (!Number.isSafeInteger(steps) || steps < 1 || !Number.isSafeInteger(major) || major < 1)

@@ -65,6 +65,29 @@ describe("check", () => {
     ])
   })
 
+  it("keeps a dimension line clear of a larger label", () => {
+    const span = fig.dimension([0, 0], {
+      to: [200, 0],
+      label: "30 mm",
+      attrs: { "font-size": 20 },
+    })
+    expect(fig.check([span])).toEqual([])
+  })
+
+  it.each([0, fig.turn / 4])(
+    "leaves room for a larger label on an arc centered at %s radians",
+    (middle) => {
+      const arc = fig.angle([0, 0], {
+        from: middle - fig.turn / 8,
+        to: middle + fig.turn / 8,
+        radius: 100,
+        label: "90°",
+        attrs: { "font-size": "24px" },
+      })
+      expect(fig.check([arc])).toEqual([])
+    },
+  )
+
   it("leaves out what a clip path hides", () => {
     const lens = fig.detail({ id: "lens", at: [50, 50], center: [300, 50], radius: 40, zoom: 3 }, [
       fig.text("0.5 m", { at: [50, 50] }),
